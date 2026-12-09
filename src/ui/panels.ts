@@ -778,19 +778,26 @@ function download(filename: string, text: string): void {
 
 function openSaveCopy(ctx: GameContext): void {
   const text = exportWorld(ctx.state);
+  // Embedded viewers (such as a shared page) block downloads, so only offer Copy there.
+  let embedded = true;
+  try {
+    embedded = window.self !== window.top;
+  } catch {
+    embedded = true;
+  }
   const body = openModal({
     title: 'Save a copy',
     html: `
       <p class="lede">This is your whole world as text. Keep it somewhere safe, or load it on another device.</p>
       <textarea class="code" rows="6" readonly data-text>${esc(text)}</textarea>
-      <div class="row"><button class="btn primary" data-copy>Copy</button><button class="btn" data-dl>Download file</button></div>
-      <p class="muted">If the download does nothing here, use Copy and paste it into a text file.</p>`,
+      <div class="row"><button class="btn primary" data-copy>Copy</button>${embedded ? '' : '<button class="btn" data-dl>Download file</button>'}</div>
+      <p class="muted">${embedded ? 'Copy it and paste it into a note or text file.' : 'If the download does nothing here, use Copy and paste it into a text file.'}</p>`,
   });
   const area = $('[data-text]', body) as HTMLTextAreaElement;
   $('[data-copy]', body).addEventListener('click', async () => {
     toast((await copyText(text, area)) ? 'Copied' : 'Selected. Copy it with your keyboard.');
   });
-  $('[data-dl]', body).addEventListener('click', () => {
+  body.querySelector('[data-dl]')?.addEventListener('click', () => {
     const safe = ctx.state.characterName.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'world';
     download(`archipelago-${safe}.json`, text);
   });
