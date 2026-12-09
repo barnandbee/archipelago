@@ -1,0 +1,470 @@
+import * as THREE from 'three';
+import './ui/styles.css';
+import { createDemoWorld } from './core/demo';
+import { formDef } from './core/forms';
+import { advanceExercise, decodePack, receivePack, type AdvanceResult } from './core/packs';
+import { applyReturnTide, createWorld, getIsland, placeBuild } from './core/rules';
+import { clearWorld, loadWorld, saveWorld, storageAvailable } from './core/save';
+import { islandHeight, onPlateau } from './core/terrain';
+import type { ExercisePack, WorldState } from './core/types';
+import type { GameContext, PlacementRequest } from './ui/context';
+import { $, closeModal, esc, isModalLocked, isModalOpen, onModalChange, openModal, toast } from './ui/dom';
+import { Hud } from './ui/hud';
+import {
+  doCurrentStep,
+  openBuildCard,
+  openExercises,
+  openHelp,
+  openIslandMenu,
+  openJournal,
+  openLoad,
+  openMenu,
+  openOraPanel,
+  setAside,
+} from './ui/panels';
+import { openCoachAuthor, openOnboarding } from './ui/screens';
+import { makeBuildMesh } from './world/builds';
+import { FollowCamera } from './world/followCamera';
+import { Input } from './world/input';
+import { Player } from './world/player';
+import { animateClouds, createStage, SUN_DIR } from './world/scene';
+import { createWater } from './world/water';
+import { WorldView, type Interactable } from './world/worldView';
+
+// ------------------------------------------------------------------ setup
+
+const stage = createStage($('#scene'));
+const water = createWater();
+stage.scene.add(water.mesh);
+let worldView = new WorldView();
+stage.scene.add(worldView.group);
+const player = new Player();
+stage.scene.add(player.mesh);
+const follow = new FollowCamera(stage.camera);
+const input = new Input(stage.renderer.domElement, $('#touch'));
+const storageOk = storageAvailable();
+
+let mode: 'title' | 'play' = 'title';
+let state: WorldState = createDemoWorld();
+let pendingPack: ExercisePack | null = readPackFromUrl();
+let placement: { req: PlacementRequest; ghost: THREE.Group; valid: boolean; x: number; z: number; rot: number } | null = null;
+let saveTimer = 0;
+
+const ghostOk = new THREE.MeshStandardMaterial({ color: '#8ff0b0', emissive: '#3fbf6f', emissiveIntensity: 0.35, transparent: true, opacity: 0.72, flatShading: true });
+const ghostBad = new THREE.MeshStandardMaterial({ color: '#ff9c8a', emissive: '#d9493a', emissiveIntensity: 0.35, transparent: true, opacity: 0.72, flatShading: true });
+const footprintMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false });
+
+const hud = new Hud({
+  ora: () => mode === 'play' && !isModalOpen() && openOraPanel(ctx),
+  journal: () => mode === 'play' && !isModalOpen() && openJournal(ctx),
+  menu: () => mode === 'play' && !isModalOpen() && openMenu(ctx),
+  doStep: () => doCurrentStep(ctx),
+  setAside: () => setAside(ctx),
+});
+
+function readPackFromUrl(): ExercisePack | null {
+  const m = (location.hash + location.search).match(/pack=([A-Za-z0-9._\-]+)/);
+  if (!m) return null;
+  try {
+    return decodePack(m[1]);
+  } catch {
+    return null;
+  }
+}
+
+function saveNow(): void {
+  if (mode !== 'play') return;
+  state.lastVisit = Math.max(state.lastVisit, Date.now());
+  saveWorld(state);
+}
+
+function saveSoon(): void {
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(saveNow, 300);
+}
+
+window.addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && saveNow());
+
+// ------------------------------------------------------------------ the context panels use
+
+const ctx: GameContext = {
+  get state() {
+    return state;
+  },
+  now: () => Date.now(),
+  commit() {
+    worldView.sync(state);
+    hud.update(state);
+    saveSoon();
+  },
+  currentIslandId: () => player.islandId ?? 'home',
+  startPlacement,
+  exerciseResult(r: AdvanceResult) {
+    if (r.completed) toast(`Exercise finished: “${r.title}”${r.reward ? ` · +${r.reward} Ora` : ''}`, 'ora');
+    else if (r.advanced) toast('Step done. The next one is in the corner.');
+  },
+  replaceWorld(next: WorldState) {
+    saveWorld(next);
+    startPlay(next, false);
+    toast('World loaded');
+  },
+  deleteWorld() {
+    clearWorld();
+    showTitle();
+    toast('World deleted from this browser');
+  },
+  exitToTitle() {
+    saveNow();
+    showTitle();
+  },
+  storageOk,
+};
+
+// ------------------------------------------------------------------ world loading
+
+function setWorld(next: WorldState): void {
+  stage.scene.remove(worldView.group);
+  worldView = new WorldView();
+  stage.scene.add(worldView.group);
+  worldView.sync(next, true);
+}
+
+function showTitle(): void {
+  mode = 'title';
+  cancelPlacement(false);
+  closeModal();
+  hud.show(false);
+  player.mesh.visible = false;
+  input.enabled = false;
+  const saved = loadWorld();
+  state = saved ?? createDemoWorld();
+  setWorld(state);
+
+  const title = $('#title');
+  title.hidden = false;
+  const cont = $('[data-t="continue"]', title);
+  const fresh = $('[data-t="new"]', title);
+  cont.hidden = !saved;
+  if (saved) $('span', cont).textContent = saved.characterName;
+  fresh.classList.toggle('primary', !saved);
+  $('.storage-note', title).textContent = storageOk
+    ? 'Your world stays in this browser. Nothing is uploaded.'
+    : 'This browser is blocking storage, so the game cannot save on its own. Use Menu → Save a copy before you leave.';
+}
+
+function startPlay(next: WorldState, isNew: boolean): void {
+  state = next;
+  mode = 'play';
+  $('#title').hidden = true;
+  closeModal();
+  setWorld(state);
+  player.mesh.visible = true;
+  player.facing = Math.PI;
+  player.teleport(0, 4.6, worldView);
+  player.islandId = 'home';
+  follow.yaw = 0;
+  follow.pitch = 0.42;
+  hud.show(true);
+  input.enabled = !isModalOpen();
+
+  const now = Date.now();
+  if (!isNew) {
+    const tide = applyReturnTide(state, now);
+    if (tide) toast(`The tide brought ${tide} Ora while you were away`, 'ora');
+  }
+  if (pendingPack) {
+    const result = receivePack(state, pendingPack);
+    if (result === 'added') toast('A message in a bottle has washed up on Home', 'info');
+    pendingPack = null;
+    if (location.hash.includes('pack=')) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]pack=[^&]*/, ''));
+  }
+  if (isNew) setTimeout(() => toast(input.isTouch ? 'Walk to the well and tap Use to begin' : 'Walk to the well and press E to begin'), 600);
+  worldView.sync(state);
+  hud.update(state);
+  saveNow();
+}
+
+function beginNewWorld(): void {
+  openOnboarding(
+    (name, custom) => startPlay(createWorld(name, custom, Date.now()), true),
+    () => {
+      /* back to the title */
+    },
+  );
+}
+
+// ------------------------------------------------------------------ title screen buttons
+
+$('#title').addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest<HTMLElement>('[data-t]')?.dataset.t;
+  const saved = loadWorld();
+  if (t === 'continue' && saved) startPlay(saved, false);
+  else if (t === 'new') {
+    if (!saved) return beginNewWorld();
+    const body = openModal({
+      title: 'Start a new world?',
+      html: `<p>There is already a world here for <b>${esc(saved.characterName)}</b>. A new one replaces it in this browser. Save a copy from the menu first if you want to keep it.</p>
+        <div class="row end"><button class="btn" data-no>Keep ${esc(saved.characterName)}</button><button class="btn danger" data-yes>Start over</button></div>`,
+    });
+    $('[data-no]', body).addEventListener('click', () => closeModal());
+    $('[data-yes]', body).addEventListener('click', () => {
+      closeModal();
+      beginNewWorld();
+    });
+  } else if (t === 'code') {
+    const body = openModal({
+      title: 'Open an exercise code',
+      html: `<p class="lede">Paste the code your coach sent. It starts with ARCH1.</p>
+        <label class="field"><span class="sr">Code</span><textarea class="code" rows="4" data-code autofocus></textarea></label>
+        <div class="row end"><button class="btn primary" data-open>Open</button></div>`,
+    });
+    $('[data-open]', body).addEventListener('click', () => {
+      try {
+        pendingPack = decodePack(($('[data-code]', body) as HTMLTextAreaElement).value);
+        closeModal();
+        if (saved) startPlay(saved, false);
+        else {
+          toast('First, a world to play it in');
+          beginNewWorld();
+        }
+      } catch (err) {
+        toast((err as Error).message, 'warn');
+      }
+    });
+  } else if (t === 'coach') {
+    openCoachAuthor(location.href.split('#')[0].split('?')[0], (pack) => {
+      pendingPack = pack;
+      if (saved) startPlay(saved, false);
+      else beginNewWorld();
+    });
+  } else if (t === 'load') {
+    openLoad((loaded) => {
+      saveWorld(loaded);
+      startPlay(loaded, false);
+    });
+  } else if (t === 'help') {
+    openHelp();
+  }
+});
+
+// ------------------------------------------------------------------ placing builds
+
+function startPlacement(req: PlacementRequest): void {
+  cancelPlacement(false);
+  closeModal();
+  const ghost = makeBuildMesh(req.form).group;
+  ghost.traverse((o) => {
+    if (o instanceof THREE.Mesh) {
+      o.material = ghostOk;
+      o.castShadow = false;
+    }
+    if (o instanceof THREE.Light) o.visible = false;
+  });
+  const r = formDef(req.form).radius;
+  const footprint = new THREE.Mesh(new THREE.RingGeometry(r + 0.05, r + 0.22, 28).rotateX(-Math.PI / 2), footprintMat);
+  footprint.position.y = 0.06;
+  footprint.userData.footprint = true;
+  ghost.add(footprint);
+  stage.scene.add(ghost);
+  placement = { req, ghost, valid: false, x: 0, z: 0, rot: 0 };
+  toast(input.isTouch ? 'Walk to where it should go, then tap Use.' : 'Walk to where it should go, then press E. Esc cancels.');
+}
+
+function cancelPlacement(announce = true): void {
+  if (!placement) return;
+  stage.scene.remove(placement.ghost);
+  placement = null;
+  if (announce) toast('Cancelled');
+}
+
+function updatePlacement(): void {
+  if (!placement) return;
+  const island = getIsland(state, placement.req.islandId);
+  const fx = Math.sin(player.facing);
+  const fz = Math.cos(player.facing);
+  const radius = formDef(placement.req.form).radius;
+  const dist = 1.6 + radius;
+  const wx = player.position.x + fx * dist;
+  const wz = player.position.z + fz * dist;
+  const lx = wx - island.x;
+  const lz = wz - island.z;
+  const clearOfBeacon = Math.hypot(lx, lz) > (island.home ? 3.2 : 2.4) + radius * 0.6;
+  const clearOfBuilds = island.builds.every((b) => Math.hypot(b.x - lx, b.z - lz) > formDef(b.form).radius + radius + 0.35);
+  const valid = onPlateau(island, lx, lz, 0.9) && clearOfBeacon && clearOfBuilds;
+  placement.valid = valid;
+  placement.x = lx;
+  placement.z = lz;
+  placement.rot = player.facing + Math.PI;
+  placement.ghost.position.set(wx, (islandHeight(island, wx, wz) ?? player.position.y) - 0.02, wz);
+  placement.ghost.rotation.y = placement.rot;
+  const m = valid ? ghostOk : ghostBad;
+  placement.ghost.traverse((o) => {
+    if (o instanceof THREE.Mesh && !o.userData.footprint && o.material !== m) o.material = m;
+  });
+  footprintMat.color.set(valid ? '#ffffff' : '#ffb3a6');
+}
+
+function tryPlace(): void {
+  if (!placement) return;
+  const { req } = placement;
+  const island = getIsland(state, req.islandId);
+  if (!placement.valid) {
+    toast(`Find a clear, flat spot on ${island.home ? 'Home' : island.name}, away from the beacon.`, 'warn');
+    return;
+  }
+  try {
+    const now = Date.now();
+    const { reward } = placeBuild(
+      state,
+      req.islandId,
+      { form: req.form, label: req.label, story: req.story, x: placement.x, z: placement.z, rot: placement.rot, milestone: req.milestone },
+      now,
+    );
+    cancelPlacement(false);
+    toast(reward ? `+${reward} Ora · “${req.label}” stands on ${island.name}` : `“${req.label}” now stands on ${island.name}`, reward ? 'ora' : 'info');
+    ctx.exerciseResult(advanceExercise(state, req.milestone ? 'milestone' : 'build', req.label, now));
+    ctx.commit();
+  } catch (err) {
+    toast((err as Error).message, 'warn');
+    cancelPlacement(false);
+  }
+}
+
+// ------------------------------------------------------------------ interaction
+
+function nearestInteractable(): Interactable | null {
+  let best: Interactable | null = null;
+  let bestScore = Infinity;
+  for (const it of worldView.interactables()) {
+    const d = Math.hypot(player.position.x - it.x, player.position.z - it.z);
+    if (d > it.range) continue;
+    const score = d / it.range;
+    if (score < bestScore) {
+      best = it;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+input.on('interact', () => {
+  if (mode !== 'play' || isModalOpen()) return;
+  if (placement) return tryPlace();
+  const it = nearestInteractable();
+  if (!it) return;
+  if (it.kind === 'beacon') openIslandMenu(ctx, it.islandId);
+  else if (it.kind === 'build') openBuildCard(ctx, it.islandId, it.buildId);
+  else openExercises(ctx);
+});
+input.on('menu', () => {
+  if (isModalOpen()) {
+    if (!isModalLocked()) closeModal();
+    return;
+  }
+  if (mode !== 'play') return;
+  if (placement) return cancelPlacement();
+  openMenu(ctx);
+});
+input.on('ora', () => mode === 'play' && !isModalOpen() && openOraPanel(ctx));
+input.on('journal', () => mode === 'play' && !isModalOpen() && openJournal(ctx));
+
+onModalChange((open) => {
+  input.enabled = !open && mode === 'play';
+  if (open) input.releaseAll();
+});
+
+// ------------------------------------------------------------------ splash
+
+const splash = new THREE.Mesh(
+  new THREE.RingGeometry(0.3, 0.6, 16).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false }),
+);
+splash.position.y = 0.15;
+stage.scene.add(splash);
+let splashT = 1;
+
+// ------------------------------------------------------------------ loop
+
+const timer = new THREE.Timer();
+let time = 0;
+const touchLabel = input.isTouch ? '<b>Use</b> \u00b7' : '<kbd>E</kbd>';
+
+function frame(timestamp?: number): void {
+  timer.update(timestamp);
+  const dt = Math.min(0.05, timer.getDelta());
+  time += dt;
+
+  if (mode === 'play') {
+    const mv = input.read();
+    const ev = player.update(dt, mv, follow.yaw, worldView);
+    if (ev.splashed) {
+      splash.position.x = player.position.x;
+      splash.position.z = player.position.z;
+      splashT = 0;
+    }
+    follow.update(dt, player.position, input.orbitDX, input.orbitDY, input.zoom, worldView);
+    input.orbitDX = 0;
+    input.orbitDY = 0;
+    input.zoom = 0;
+    worldView.fadeOccluders(stage.camera.position, player.position);
+
+    updatePlacement();
+    if (placement) {
+      hud.setPrompt(
+        placement.valid
+          ? `${touchLabel} Place “${esc(placement.req.label)}” here · <kbd>Esc</kbd> cancel`
+          : `Find a clear spot on ${esc(getIsland(state, placement.req.islandId).name)} · <kbd>Esc</kbd> cancel`,
+      );
+    } else {
+      const it = isModalOpen() ? null : nearestInteractable();
+      hud.setPrompt(it ? `${touchLabel} ${esc(it.label)}` : '');
+      document.body.classList.toggle('can-use', !!it);
+    }
+    if (placement) document.body.classList.add('can-use');
+    const ground = worldView.groundAt(player.position.x, player.position.z);
+    const here = ground?.kind === 'island' && ground.islandId ? state.islands.find((i) => i.id === ground.islandId) : null;
+    hud.setPlace(here ? `On ${here.home ? 'Home' : here.name}` : ground?.kind === 'stone' ? 'On the stepping stones' : 'At sea');
+
+    stage.sun.position.copy(player.position).addScaledVector(SUN_DIR, 60);
+    stage.sun.target.position.copy(player.position);
+  } else {
+    follow.idle(time);
+    stage.sun.position.copy(SUN_DIR).multiplyScalar(60);
+    stage.sun.target.position.set(0, 0, 0);
+  }
+
+  if (splashT < 1) {
+    splashT += dt * 1.5;
+    splash.scale.setScalar(1 + splashT * 4);
+    (splash.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - splashT);
+  }
+
+  worldView.update(dt, time, stage.camera.position);
+  water.update(time, stage.camera.position);
+  animateClouds(stage.scene, dt);
+  stage.renderer.render(stage.scene, stage.camera);
+  requestAnimationFrame(frame);
+}
+
+document.fonts?.ready.then(() => worldView.refreshLabels());
+showTitle();
+$('#loading').remove();
+requestAnimationFrame(frame);
+
+// Exposed for automated checks; harmless in normal play.
+(window as unknown as { __archipelago: object }).__archipelago = {
+  get state() {
+    return state;
+  },
+  get mode() {
+    return mode;
+  },
+  player,
+  ctx,
+  teleport: (x: number, z: number) => player.teleport(x, z, worldView),
+  face: (yaw: number) => {
+    player.facing = yaw;
+    follow.yaw = yaw + Math.PI;
+  },
+};

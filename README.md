@@ -1,1 +1,28 @@
-# archipelago
+# Archipelago
+
+A cosy low-poly 3D game about building a world around a life. Raise an island for each part of your life, split a limited supply of **Ora** (time and energy) between them, place builds that stand for what matters, and walk and jump between islands as the archipelago grows. Coaches can write short guided exercises that players open inside their own world.
+
+See [docs/DESIGN.md](docs/DESIGN.md) for the design decisions, the rules and their numbers, and open questions.
+
+## Run it
+
+Needs Node 20 or newer.
+
+```sh
+npm install
+npm run dev        # local dev server with hot reload
+npm test           # rules, exercise codes and layout tests
+npm run build      # static site in dist/
+npm run build:single   # everything inlined into dist-single/index.html
+```
+
+`dist/` can be hosted on any static host. `dist-single/index.html` is one self-contained file (it still loads the web fonts from Google Fonts, and falls back to system fonts without them).
+
+## Play
+
+- **Walk** WASD or arrow keys, **run** Shift, **jump** Space, **look** drag with the mouse, **zoom** scroll.
+- **Use** E: tend an island at its beacon, read a build, open a message in a bottle.
+- **Ora** Tab, **journal** J, **menu** Esc.
+- On a touch screen, drag on the left to walk, drag on the right to look, and use the on-screen buttons.
+
+Worlds save in the browser. Use Menu → Save a copy to move one to another device.

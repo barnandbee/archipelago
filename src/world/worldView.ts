@@ -1,0 +1,238 @@
+import * as THREE from 'three';
+import { formDef } from '../core/forms';
+import { freeOra, getIsland, islandVitality } from '../core/rules';
+import { islandHeight, plateauRadius, stonesBetween, type Stone } from '../core/terrain';
+import type { WorldState } from '../core/types';
+import { IslandView, type Collider } from './islandView';
+import { mat, PALETTE } from './palette';
+
+export interface Ground {
+  height: number;
+  kind: 'island' | 'stone';
+  islandId: string | null;
+}
+
+export type Interactable =
+  | { kind: 'beacon'; islandId: string; x: number; z: number; range: number; label: string }
+  | { kind: 'build'; islandId: string; buildId: string; x: number; z: number; range: number; label: string }
+  | { kind: 'bottle'; x: number; z: number; range: number; label: string };
+
+interface StoneSet {
+  key: string;
+  group: THREE.Group;
+  stones: Stone[];
+  childId: string;
+}
+
+const BOTTLE_ANGLE = Math.PI * 0.62;
+
+/** Owns every island, stone and prop in the scene and answers "what is under me". */
+export class WorldView {
+  readonly group = new THREE.Group();
+  private islands = new Map<string, IslandView>();
+  private stoneSets = new Map<string, StoneSet>();
+  private bottle: THREE.Group;
+  private bottleVisible = false;
+  private colliderCache: Collider[] = [];
+  private interactCache: Interactable[] = [];
+  private stoneGeo = new THREE.CylinderGeometry(1, 1.15, 1, 7);
+
+  constructor() {
+    this.bottle = makeBottle();
+    this.bottle.visible = false;
+    this.group.add(this.bottle);
+  }
+
+  /** Make the scene match the world state. New islands rise from the sea unless this is the first load. */
+  sync(state: WorldState, firstLoad = false): void {
+    const free = freeOra(state);
+    const seen = new Set<string>();
+    for (const island of state.islands) {
+      seen.add(island.id);
+      let view = this.islands.get(island.id);
+      if (!view) {
+        view = new IslandView(island, !firstLoad);
+        this.islands.set(island.id, view);
+        this.group.add(view.group);
+      }
+      const sub = island.home ? `${free.toFixed(1)} Ora resting here` : `${island.ora.toFixed(1)} Ora`;
+      view.sync(island, islandVitality(state, island), sub, free);
+    }
+    for (const [id, view] of this.islands) {
+      if (!seen.has(id)) {
+        this.group.remove(view.group);
+        this.islands.delete(id);
+      }
+    }
+    this.syncStones(state);
+
+    this.bottleVisible = state.inbox.length > 0;
+    this.bottle.visible = this.bottleVisible;
+    const home = state.islands.find((i) => i.home);
+    if (home) {
+      const r = plateauRadius(home, BOTTLE_ANGLE) * 1.12;
+      const x = home.x + Math.cos(BOTTLE_ANGLE) * r;
+      const z = home.z + Math.sin(BOTTLE_ANGLE) * r;
+      this.bottle.position.set(x, (islandHeight(home, x, z) ?? 0.5) + 0.15, z);
+    }
+
+    this.rebuildCaches(state);
+  }
+
+  update(dt: number, t: number, cam?: THREE.Vector3): void {
+    for (const view of this.islands.values()) view.update(dt, t, cam);
+    for (const set of this.stoneSets.values()) {
+      const parentRise = this.islands.get(set.childId)?.riseOffset ?? 0;
+      set.group.position.y = parentRise;
+    }
+    if (this.bottleVisible) {
+      this.bottle.rotation.z = Math.sin(t * 1.6) * 0.25;
+      this.bottle.children[0].position.y = 0.05 + Math.sin(t * 2) * 0.04;
+    }
+  }
+
+  fadeOccluders(cam: THREE.Vector3, target: THREE.Vector3): void {
+    for (const view of this.islands.values()) {
+      const d = Math.hypot(view.data.x - target.x, view.data.z - target.z);
+      if (d < view.data.radius * 1.4 + 25) view.fadeOccluders(cam, target);
+    }
+  }
+
+  refreshLabels(): void {
+    for (const view of this.islands.values()) view.refreshLabel();
+  }
+
+  /** The highest solid surface under a point, or null over open water. */
+  groundAt(x: number, z: number): Ground | null {
+    let best: Ground | null = null;
+    for (const view of this.islands.values()) {
+      const isl = view.data;
+      const dx = x - isl.x;
+      const dz = z - isl.z;
+      if (dx * dx + dz * dz > (isl.radius * 1.5) ** 2) continue;
+      const h = islandHeight(isl, x, z);
+      if (h === null) continue;
+      const height = h + view.riseOffset;
+      if (!best || height > best.height) best = { height, kind: 'island', islandId: isl.id };
+    }
+    for (const set of this.stoneSets.values()) {
+      const rise = set.group.position.y;
+      for (const s of set.stones) {
+        const dx = x - s.x;
+        const dz = z - s.z;
+        if (dx * dx + dz * dz <= s.radius * s.radius) {
+          const height = s.top + rise;
+          if (!best || height > best.height) best = { height, kind: 'stone', islandId: null };
+        }
+      }
+    }
+    return best;
+  }
+
+  colliders(): Collider[] {
+    return this.colliderCache;
+  }
+
+  interactables(): Interactable[] {
+    return this.interactCache;
+  }
+
+  islandCentre(id: string): THREE.Vector3 | null {
+    const v = this.islands.get(id);
+    if (!v) return null;
+    return new THREE.Vector3(v.data.x, 0, v.data.z);
+  }
+
+  private rebuildCaches(state: WorldState): void {
+    this.colliderCache = [...this.islands.values()].flatMap((v) => v.colliders());
+    const items: Interactable[] = [];
+    for (const island of state.islands) {
+      items.push({
+        kind: 'beacon',
+        islandId: island.id,
+        x: island.x,
+        z: island.z,
+        range: island.home ? 3.4 : 2.6,
+        label: island.home ? 'Tend Home' : `Tend ${island.name}`,
+      });
+      for (const b of island.builds) {
+        items.push({
+          kind: 'build',
+          islandId: island.id,
+          buildId: b.id,
+          x: island.x + b.x,
+          z: island.z + b.z,
+          range: formDef(b.form).radius + 1.4,
+          label: `Read “${b.label}”`,
+        });
+      }
+    }
+    if (this.bottleVisible) {
+      items.push({ kind: 'bottle', x: this.bottle.position.x, z: this.bottle.position.z, range: 2.2, label: 'Open the message in a bottle' });
+    }
+    this.interactCache = items;
+  }
+
+  private syncStones(state: WorldState): void {
+    const wanted = new Set<string>();
+    for (const island of state.islands) {
+      if (!island.parentId) continue;
+      let parent;
+      try {
+        parent = getIsland(state, island.parentId);
+      } catch {
+        continue;
+      }
+      const key = `${parent.id}>${island.id}`;
+      wanted.add(key);
+      if (this.stoneSets.has(key)) continue;
+      const others = state.islands.filter((i) => i.id !== parent.id && i.id !== island.id);
+      const stones = stonesBetween(parent, island, others);
+      const group = new THREE.Group();
+      stones.forEach((s, i) => {
+        const m = new THREE.Mesh(this.stoneGeo, mat(i % 2 ? PALETTE.stone : '#c9c1b1'));
+        const depth = s.top + 5;
+        m.scale.set(s.radius, depth, s.radius);
+        m.position.set(s.x, s.top - depth / 2, s.z);
+        m.rotation.y = i * 1.3;
+        m.castShadow = true;
+        m.receiveShadow = true;
+        group.add(m);
+        const moss = new THREE.Mesh(this.stoneGeo, mat('#9cc771'));
+        moss.scale.set(s.radius * 0.7, 0.06, s.radius * 0.7);
+        moss.position.set(s.x + 0.15, s.top + 0.02, s.z - 0.1);
+        moss.rotation.y = i;
+        group.add(moss);
+      });
+      this.group.add(group);
+      this.stoneSets.set(key, { key, group, stones, childId: island.id });
+    }
+    for (const [key, set] of this.stoneSets) {
+      if (!wanted.has(key)) {
+        this.group.remove(set.group);
+        this.stoneSets.delete(key);
+      }
+    }
+  }
+}
+
+function makeBottle(): THREE.Group {
+  const outer = new THREE.Group();
+  const g = new THREE.Group();
+  const glass = new THREE.MeshStandardMaterial({ color: '#9fe0d0', transparent: true, opacity: 0.7, roughness: 0.2, flatShading: true });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.6, 7), glass);
+  body.rotation.z = Math.PI / 2;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 0.3, 7), glass);
+  neck.rotation.z = -Math.PI / 2;
+  neck.position.x = 0.42;
+  const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 6), mat(PALETTE.wood));
+  cork.rotation.z = Math.PI / 2;
+  cork.position.x = 0.6;
+  const note = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.4, 6), mat('#fff6dc', { emissive: 0.3 }));
+  note.rotation.z = Math.PI / 2;
+  const glow = new THREE.PointLight('#ffe9a8', 2.5, 5);
+  glow.position.y = 0.6;
+  g.add(body, neck, cork, note, glow);
+  outer.add(g);
+  return outer;
+}

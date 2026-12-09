@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <title>Archipelago</title>
+    <meta
+      name="claude:search"
+      content="A cosy low-poly 3D game where you build a world of islands around a life. Walk and jump between islands, raise new ones for each part of your life, and split a limited supply of Ora (time and energy) between them. Place symbolic builds, reflect in a journal, and play guided exercises from a coach. A reflective world-building game, a little like a gentle island sandbox."
+    />
+    <meta name="theme-color" content="#86c3e6" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="scene"></div>
+
+    <div id="hud" hidden>
+      <div class="hud-top">
+        <div class="who"><b></b><span class="where"></span></div>
+        <div class="ora-wrap" aria-label="Ora split by quality">
+          <div class="segs"></div>
+          <div class="ora-text"></div>
+        </div>
+        <div class="hud-buttons">
+          <button class="hb" data-act="ora">Ora <kbd>Tab</kbd></button>
+          <button class="hb" data-act="journal">Journal <kbd>J</kbd></button>
+          <button class="hb" data-act="menu">Menu <kbd>Esc</kbd></button>
+        </div>
+      </div>
+      <div class="qualities" aria-label="Qualities"></div>
+      <div class="exercise" hidden></div>
+      <div class="prompt" hidden></div>
+      <div class="keys"><kbd>WASD</kbd> walk <kbd>Space</kbd> jump <kbd>Shift</kbd> run <span>Drag to look</span></div>
+    </div>
+
+    <div id="touch" hidden>
+      <div class="stick"><div class="knob"></div></div>
+      <button data-touch="use">Use</button>
+      <button data-touch="jump">Jump</button>
+    </div>
+
+    <div id="title" hidden>
+      <div class="title-inner">
+        <h1>Archipelago</h1>
+        <p class="tag">Build a world around a life: the work you do, the things you care about, and where your time and energy go.</p>
+        <div class="title-actions">
+          <button class="btn primary big" data-t="continue" hidden>Continue as <span></span></button>
+          <button class="btn big" data-t="new">Begin a new world</button>
+          <button class="btn" data-t="code">Open an exercise code</button>
+          <button class="btn" data-t="coach">Write an exercise (for coaches)</button>
+          <div class="title-row">
+            <button class="btn ghost" data-t="load">Load a saved world</button>
+            <button class="btn ghost" data-t="help">How to play</button>
+          </div>
+        </div>
+        <p class="storage-note"></p>
+      </div>
+    </div>
+
+    <div id="modal-layer"></div>
+    <div id="toasts" aria-live="polite"></div>
+    <div id="loading">Raising the islands…</div>
+    <noscript><p class="noscript">Archipelago needs JavaScript and WebGL to run.</p></noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

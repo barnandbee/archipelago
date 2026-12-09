@@ -1,0 +1,183 @@
+// Worlds are saved in this browser only. Export/import moves them between
+// devices. Storage can be missing (private windows, sandboxed frames), so
+// every call is guarded and the game keeps running without it.
+
+import { isFormId } from './forms';
+import { validatePack } from './packs';
+import { HOME_RADIUS } from './layout';
+import type { Build, ExerciseProgress, Island, QualityId, WorldState } from './types';
+
+const KEY = 'archipelago.world.v1';
+const QUALITY_IDS: QualityId[] = ['craft', 'connection', 'curiosity', 'vitality', 'purpose', 'custom'];
+
+export function storageAvailable(): boolean {
+  try {
+    const k = '__archipelago_test__';
+    localStorage.setItem(k, '1');
+    localStorage.removeItem(k);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadWorld(): WorldState | null {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return null;
+    return parseWorld(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function saveWorld(state: WorldState): boolean {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearWorld(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* nothing to clear */
+  }
+}
+
+export function exportWorld(state: WorldState): string {
+  return JSON.stringify({ archipelago: 1, world: state }, null, 1);
+}
+
+const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+function parseBuild(raw: unknown): Build | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (!isFormId(r.form)) return null;
+  return {
+    id: str(r.id) || `b_${Math.random().toString(36).slice(2)}`,
+    form: r.form,
+    label: str(r.label, 'Untitled'),
+    story: str(r.story),
+    x: num(r.x, 0),
+    z: num(r.z, 0),
+    rot: num(r.rot, 0),
+    createdAt: num(r.createdAt, Date.now()),
+    milestone: r.milestone === true || r.form === 'stone' ? true : undefined,
+  };
+}
+
+function parseIsland(raw: unknown): Island | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const home = r.home === true;
+  return {
+    id: str(r.id) || `i_${Math.random().toString(36).slice(2)}`,
+    name: str(r.name, home ? 'Home' : 'Island').slice(0, 40),
+    qualities: arr(r.qualities).filter((q): q is QualityId => QUALITY_IDS.includes(q as QualityId)).slice(0, 3),
+    ora: home ? 0 : Math.max(0, num(r.ora, 0)),
+    x: num(r.x, 0),
+    z: num(r.z, 0),
+    radius: num(r.radius, HOME_RADIUS),
+    seed: num(r.seed, 1),
+    slot: num(r.slot, -1),
+    parentId: typeof r.parentId === 'string' ? r.parentId : null,
+    builds: arr(r.builds).map(parseBuild).filter((b): b is Build => b !== null),
+    createdAt: num(r.createdAt, Date.now()),
+    home: home || undefined,
+  };
+}
+
+/** Read a saved or exported world, filling gaps so older or hand-edited saves still load. */
+export function parseWorld(text: string): WorldState {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('That file is not a saved world.');
+  }
+  const wrapper = data as Record<string, unknown>;
+  const w = (wrapper && typeof wrapper === 'object' && 'world' in wrapper ? wrapper.world : data) as Record<string, unknown>;
+  if (!w || typeof w !== 'object' || w.version !== 1) throw new Error('That file is not a saved world.');
+
+  const islands = arr(w.islands).map(parseIsland).filter((i): i is Island => i !== null);
+  if (!islands.some((i) => i.home)) throw new Error('That world has no Home island.');
+
+  const exercises: ExerciseProgress[] = [];
+  for (const e of arr(w.exercises)) {
+    try {
+      const eo = e as Record<string, unknown>;
+      const pack = validatePack(eo.pack);
+      exercises.push({
+        pack,
+        step: Math.max(0, Math.min(pack.steps.length, num(eo.step, 0))),
+        startedAt: num(eo.startedAt, Date.now()),
+        completedAt: typeof eo.completedAt === 'number' ? eo.completedAt : undefined,
+        answers: arr(eo.answers).map((a) => str(a)),
+      });
+    } catch {
+      /* skip a damaged exercise rather than lose the world */
+    }
+  }
+  const inbox = arr(w.inbox).flatMap((p) => {
+    try {
+      return [validatePack(p)];
+    } catch {
+      return [];
+    }
+  });
+
+  const state: WorldState = {
+    version: 1,
+    characterName: str(w.characterName, 'Wanderer'),
+    customQualityName: str(w.customQualityName, 'Play'),
+    oraTotal: num(w.oraTotal, 10),
+    islands,
+    released: arr(w.released).flatMap((raw) => {
+      const r = raw as Record<string, unknown>;
+      const build = parseBuild(r?.build);
+      return build ? [{ build, islandName: str(r.islandName), releasedAt: num(r.releasedAt, Date.now()), note: str(r.note) }] : [];
+    }),
+    reflections: arr(w.reflections).flatMap((raw) => {
+      const r = raw as Record<string, unknown>;
+      if (!r || typeof r.text !== 'string') return [];
+      return [
+        {
+          id: str(r.id) || `r_${Math.random().toString(36).slice(2)}`,
+          islandId: str(r.islandId, 'home'),
+          prompt: str(r.prompt),
+          text: r.text,
+          createdAt: num(r.createdAt, Date.now()),
+          rewarded: r.rewarded === true,
+          packId: typeof r.packId === 'string' ? r.packId : undefined,
+        },
+      ];
+    }),
+    oraLog: arr(w.oraLog).flatMap((raw) => {
+      const r = raw as Record<string, unknown>;
+      const kinds = ['start', 'reflection', 'milestone', 'exercise', 'return'] as const;
+      const kind = kinds.find((k) => k === r?.kind);
+      if (!kind) return [];
+      return [{ at: num(r.at, Date.now()), amount: num(r.amount, 0), kind, reason: str(r.reason) }];
+    }),
+    exercises,
+    activeExercise: typeof w.activeExercise === 'string' && exercises.some((e) => e.pack.id === w.activeExercise) ? w.activeExercise : null,
+    inbox,
+    lastVisit: num(w.lastVisit, Date.now()),
+    createdAt: num(w.createdAt, Date.now()),
+  };
+
+  // If the saved islands claim more Ora than exists (hand-edited file), scale them back.
+  const allocated = state.islands.reduce((s, i) => s + i.ora, 0);
+  if (allocated > state.oraTotal && allocated > 0) {
+    const k = state.oraTotal / allocated;
+    for (const i of state.islands) i.ora = Math.floor(i.ora * k * 100) / 100;
+  }
+  return state;
+}

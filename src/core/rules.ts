@@ -1,0 +1,307 @@
+// The rules of Ora: how it is split, what it holds up, and how it grows.
+// Functions here change the world state in place and return what happened,
+// so the UI can tell the player.
+
+import { HOME_RADIUS, nearestFreeSlot } from './layout';
+import { makeId } from './random';
+import type {
+  Build,
+  FormId,
+  Island,
+  OraEventKind,
+  QualityId,
+  Reflection,
+  WorldState,
+} from './types';
+
+export const STARTING_ORA = 10;
+export const HOME_BUILD_CAPACITY = 3;
+export const MAX_ISLAND_QUALITIES = 3;
+
+export const REWARDS = {
+  reflection: 0.2,
+  reflectionsPerDay: 3,
+  milestone: 0.5,
+  milestonesPerDay: 2,
+  returnPerDay: 0.1,
+  returnMax: 0.5,
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+export function dayKey(ts: number): string {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+// ---------------------------------------------------------------- creation
+
+export function createWorld(characterName: string, customQualityName: string, now: number): WorldState {
+  const home: Island = {
+    id: 'home',
+    name: 'Home',
+    qualities: [],
+    ora: 0,
+    x: 0,
+    z: 0,
+    radius: HOME_RADIUS,
+    seed: 3.7,
+    slot: -1,
+    parentId: null,
+    builds: [],
+    createdAt: now,
+    home: true,
+  };
+  return {
+    version: 1,
+    characterName: characterName.trim().slice(0, 40) || 'Wanderer',
+    customQualityName: customQualityName.trim().slice(0, 24) || 'Play',
+    oraTotal: STARTING_ORA,
+    islands: [home],
+    released: [],
+    reflections: [],
+    oraLog: [{ at: now, amount: STARTING_ORA, kind: 'start', reason: 'The Ora you started with' }],
+    exercises: [],
+    activeExercise: null,
+    inbox: [],
+    lastVisit: now,
+    createdAt: now,
+  };
+}
+
+export function getIsland(state: WorldState, id: string): Island {
+  const island = state.islands.find((i) => i.id === id);
+  if (!island) throw new Error(`No island ${id}`);
+  return island;
+}
+
+export function homeIsland(state: WorldState): Island {
+  return state.islands.find((i) => i.home) ?? state.islands[0];
+}
+
+// ---------------------------------------------------------------- splitting Ora
+
+export function allocatedOra(state: WorldState): number {
+  return round2(state.islands.reduce((sum, i) => (i.home ? sum : sum + i.ora), 0));
+}
+
+/** Ora not given to any island. It rests at Home. */
+export function freeOra(state: WorldState): number {
+  return Math.max(0, round2(state.oraTotal - allocatedOra(state)));
+}
+
+/**
+ * Set an island's Ora. It can only rise by as much free Ora as there is:
+ * to give more, take it from somewhere else first. Returns the value set.
+ */
+export function setIslandOra(state: WorldState, islandId: string, value: number): number {
+  const island = getIsland(state, islandId);
+  if (island.home) return 0;
+  const max = round2(island.ora + freeOra(state));
+  const v = Math.min(max, Math.max(0, round2(value)));
+  island.ora = v;
+  return v;
+}
+
+/** How many ordinary builds an island can hold awake. One per whole Ora. */
+export function buildCapacity(island: Island, oraValue = island.ora): number {
+  if (island.home) return HOME_BUILD_CAPACITY;
+  return Math.floor(oraValue + 1e-6);
+}
+
+function regularBuilds(island: Island): Build[] {
+  return island.builds.filter((b) => !b.milestone);
+}
+
+export function regularBuildCount(island: Island): number {
+  return regularBuilds(island).length;
+}
+
+/** Builds are held awake in the order they were made. Milestones never sleep. */
+export function isBuildAwake(island: Island, build: Build): boolean {
+  if (build.milestone) return true;
+  const index = regularBuilds(island).findIndex((b) => b.id === build.id);
+  return index >= 0 && index < buildCapacity(island);
+}
+
+/** How many builds would be dormant if the island held this much Ora. */
+export function dormantCount(island: Island, oraValue = island.ora): number {
+  return Math.max(0, regularBuildCount(island) - buildCapacity(island, oraValue));
+}
+
+export function canBuild(island: Island): boolean {
+  return regularBuildCount(island) < buildCapacity(island);
+}
+
+/** 0..1, used for how alive an island looks. */
+export function islandVitality(state: WorldState, island: Island): number {
+  if (island.home) return 0.35 + 0.65 * (1 - Math.exp(-freeOra(state) / 2));
+  return 1 - Math.exp(-island.ora / 1.6);
+}
+
+/** The qualities are what the islands' Ora adds up to. Each island splits its Ora evenly across what it feeds. */
+export function qualityValues(state: WorldState): Record<QualityId, number> {
+  const values: Record<QualityId, number> = {
+    craft: 0,
+    connection: 0,
+    curiosity: 0,
+    vitality: 0,
+    purpose: 0,
+    custom: 0,
+  };
+  for (const island of state.islands) {
+    if (island.home || island.qualities.length === 0) continue;
+    const share = island.ora / island.qualities.length;
+    for (const q of island.qualities) values[q] += share;
+  }
+  for (const key of Object.keys(values) as QualityId[]) values[key] = round2(values[key]);
+  return values;
+}
+
+// ---------------------------------------------------------------- growing Ora
+
+export function grantOra(state: WorldState, amount: number, kind: OraEventKind, reason: string, now: number): number {
+  const a = round2(amount);
+  if (a <= 0) return 0;
+  state.oraTotal = round2(state.oraTotal + a);
+  state.oraLog.push({ at: now, amount: a, kind, reason });
+  return a;
+}
+
+function grantsToday(state: WorldState, kind: OraEventKind, now: number): number {
+  const today = dayKey(now);
+  return state.oraLog.filter((e) => e.kind === kind && dayKey(e.at) === today).length;
+}
+
+export function reflectionRewardAvailable(state: WorldState, now: number): number {
+  return grantsToday(state, 'reflection', now) < REWARDS.reflectionsPerDay ? REWARDS.reflection : 0;
+}
+
+export function milestoneRewardAvailable(state: WorldState, now: number): number {
+  return grantsToday(state, 'milestone', now) < REWARDS.milestonesPerDay ? REWARDS.milestone : 0;
+}
+
+export function addReflection(
+  state: WorldState,
+  input: { islandId: string; prompt: string; text: string; packId?: string },
+  now: number,
+): { reflection: Reflection; reward: number } {
+  const island = getIsland(state, input.islandId);
+  const available = reflectionRewardAvailable(state, now);
+  const reflection: Reflection = {
+    id: makeId('r'),
+    islandId: island.id,
+    prompt: input.prompt,
+    text: input.text.trim(),
+    createdAt: now,
+    rewarded: available > 0,
+    packId: input.packId,
+  };
+  state.reflections.push(reflection);
+  const reward = grantOra(state, available, 'reflection', `Reflected on ${island.name}`, now);
+  return { reflection, reward };
+}
+
+/** A small tide of Ora for coming back. No penalty for staying away. */
+export function applyReturnTide(state: WorldState, now: number): number {
+  const days = Math.floor((now - state.lastVisit) / DAY_MS);
+  state.lastVisit = Math.max(state.lastVisit, now);
+  if (days < 1) return 0;
+  const amount = Math.min(REWARDS.returnMax, days * REWARDS.returnPerDay);
+  return grantOra(state, amount, 'return', `The tide while you were away (${days} day${days === 1 ? '' : 's'})`, now);
+}
+
+// ---------------------------------------------------------------- islands and builds
+
+export function validIslandName(name: string): string {
+  const n = name.trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (!n) throw new Error('Give the island a name.');
+  return n;
+}
+
+export function validQualities(qualities: QualityId[]): QualityId[] {
+  const unique = [...new Set(qualities)];
+  if (unique.length === 0) throw new Error('Choose at least one quality this island feeds.');
+  if (unique.length > MAX_ISLAND_QUALITIES) throw new Error(`An island can feed up to ${MAX_ISLAND_QUALITIES} qualities.`);
+  return unique;
+}
+
+export function raiseIsland(
+  state: WorldState,
+  input: { name: string; qualities: QualityId[]; ora: number; fromId: string },
+  now: number,
+): Island {
+  const name = validIslandName(input.name);
+  const qualities = validQualities(input.qualities);
+  const from = getIsland(state, input.fromId);
+  const slot = nearestFreeSlot(state.islands, from);
+  if (!slot) throw new Error('There is no more room in the archipelago.');
+  const island: Island = {
+    id: makeId('i'),
+    name,
+    qualities,
+    ora: 0,
+    x: slot.x,
+    z: slot.z,
+    radius: slot.radius,
+    seed: slot.seed,
+    slot: slot.index,
+    parentId: from.id,
+    builds: [],
+    createdAt: now,
+  };
+  state.islands.push(island);
+  setIslandOra(state, island.id, input.ora);
+  return island;
+}
+
+export function updateIsland(state: WorldState, islandId: string, input: { name: string; qualities: QualityId[] }): void {
+  const island = getIsland(state, islandId);
+  if (island.home) return;
+  island.name = validIslandName(input.name);
+  island.qualities = validQualities(input.qualities);
+}
+
+export function placeBuild(
+  state: WorldState,
+  islandId: string,
+  input: { form: FormId; label: string; story: string; x: number; z: number; rot: number; milestone?: boolean },
+  now: number,
+): { build: Build; reward: number } {
+  const island = getIsland(state, islandId);
+  const label = input.label.trim().replace(/\s+/g, ' ').slice(0, 60);
+  if (!label) throw new Error('Give it a name, so you know what it stands for.');
+  if (!input.milestone && !canBuild(island)) {
+    throw new Error(`${island.name} needs more Ora to hold another build.`);
+  }
+  const build: Build = {
+    id: makeId('b'),
+    form: input.milestone ? 'stone' : input.form,
+    label,
+    story: input.story.trim().slice(0, 2000),
+    x: round2(input.x),
+    z: round2(input.z),
+    rot: round2(input.rot),
+    createdAt: now,
+    milestone: input.milestone || undefined,
+  };
+  island.builds.push(build);
+  let reward = 0;
+  if (input.milestone) {
+    reward = grantOra(state, milestoneRewardAvailable(state, now), 'milestone', `Milestone: ${label}`, now);
+  }
+  return { build, reward };
+}
+
+/** Let a build go. It leaves the island and is kept in the driftwood archive with a note. */
+export function releaseBuild(state: WorldState, islandId: string, buildId: string, note: string, now: number): void {
+  const island = getIsland(state, islandId);
+  const index = island.builds.findIndex((b) => b.id === buildId);
+  if (index < 0) return;
+  const [build] = island.builds.splice(index, 1);
+  state.released.push({ build, islandName: island.name, releasedAt: now, note: note.trim().slice(0, 1000) });
+}
