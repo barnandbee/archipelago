@@ -16,7 +16,9 @@ npm run build      # static site in dist/
 npm run build:single   # everything inlined into dist-single/index.html
 ```
 
-`dist/` can be hosted on any static host. `dist-single/index.html` is one self-contained file (it still loads the web fonts from Google Fonts, and falls back to system fonts without them).
+Every push to `main` builds the game, runs the tests and publishes `dist/` to GitHub Pages at https://barnandbee.github.io/archipelago/ (see `.github/workflows/deploy-pages.yml`). Coaches' exercise links (`#pack=…`) open directly there.
+
+`dist/` can also be hosted on any other static host. `dist-single/index.html` is one self-contained file (it still loads the web fonts from Google Fonts, and falls back to system fonts without them).
 
 ## Play
 
