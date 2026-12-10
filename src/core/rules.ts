@@ -159,6 +159,7 @@ export function canRaiseIsland(state: WorldState): boolean {
 
 /** How many ordinary builds an island can hold awake. One per whole Ora. */
 export function buildCapacity(island: Island, oraValue = island.ora): number {
+  // Home takes no new builds. Older worlds may still have a few there; they stay awake.
   if (island.home) return HOME_BUILD_CAPACITY;
   return Math.floor(oraValue + 1e-6);
 }
@@ -183,13 +184,16 @@ export function dormantCount(island: Island, oraValue = island.ora): number {
   return Math.max(0, regularBuildCount(island) - buildCapacity(island, oraValue));
 }
 
+/** Builds and milestones go on islands. Home keeps the well. */
 export function canBuild(island: Island): boolean {
+  if (island.home) return false;
   return regularBuildCount(island) < buildCapacity(island);
 }
 
 /** 0..1, used for how alive an island looks. */
-export function islandVitality(state: WorldState, island: Island): number {
-  if (island.home) return 0.35 + 0.65 * (1 - Math.exp(-freeOra(state) / 2));
+export function islandVitality(_state: WorldState, island: Island): number {
+  // Home stays green however the Ora is split: it is where you live.
+  if (island.home) return 1;
   return 1 - Math.exp(-island.ora / 1.6);
 }
 
@@ -353,6 +357,7 @@ export function placeBuild(
   now: number,
 ): { build: Build; reward: number } {
   const island = getIsland(state, islandId);
+  if (island.home) throw new Error('Builds and milestones go on islands. Raise one, or row to one, to build.');
   const label = input.label.trim().replace(/\s+/g, ' ').slice(0, 60);
   if (!label) throw new Error('Give it a name, so you know what it stands for.');
   if (!input.milestone && !canBuild(island)) {

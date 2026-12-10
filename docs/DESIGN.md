@@ -2,7 +2,7 @@
 
 Archipelago is a cosy low-poly 3D game. The player builds a world of islands around a character who stands for them: their career, what they want, what they like, what has meaning. The world grows slowly over time. The central limit is **Ora**, a single supply of time and energy that everything draws on.
 
-This document records the decisions from the first interview and the first round of feedback, the rules as built now, and the questions still open.
+This document records the decisions from the first interview and from feedback since, the rules as built now, and the questions still open.
 
 ## Decisions from the first interview
 
@@ -25,7 +25,7 @@ This document records the decisions from the first interview and the first round
 | Ora granularity | A smooth amount (shown to one decimal). |
 | Platform | Browser, Three.js. |
 
-## Decisions from the first round of feedback
+## Decisions from feedback
 
 | Feedback | Decision |
 | --- | --- |
@@ -38,6 +38,9 @@ This document records the decisions from the first interview and the first round
 | The qualities | Kept for now. They will later come from career theory. |
 | The character | A simple, slightly androgynous person. Chosen at the start, changed at any time from a wardrobe on Home. A few clothes, not much choice. No animals for now. |
 | Coach mode | Unchanged for now. |
+| Home fades when all Ora is given out | Home always stays green. |
+| Seeing the split at Home | A flag at Home flies the Ora split as bands, the same as the bar at the top. |
+| Building on Home | Builds and milestones go on islands only. Special things for Home, such as a trophy cabinet or collections, may come later. |
 
 ## How it works now
 
@@ -49,13 +52,15 @@ This document records the decisions from the first interview and the first round
 - Ora moves in steps of **0.5**.
 - **Upkeep**: every island beyond Home costs **0.5 Ora** just to keep it going. Upkeep comes out of the total before anything else, so five islands cost 2.5 Ora before any of them has Ora of its own. Raising an island needs 0.5 free for its upkeep.
 - The HUD's top bar is the "health bar": the total Ora, split into the colours of the qualities it currently feeds, then upkeep (grey hatching), then free Ora (gold stripes).
+- **The flag at Home** flies the same split as bands from the pole outward. It redraws whenever Ora moves. Using the flag opens the Ora panel.
 
 ### Islands
 
-- Home is always there. It holds free Ora and up to 3 builds of its own.
+- Home is always there. It holds the well with free Ora, the flag, the wardrobe and the jetty. **It takes no builds or milestones**: those go on islands. Worlds from before this rule keep any builds already on Home, awake, until the player releases them.
+- Home always looks green, however much Ora has been given out.
 - The player raises new islands from any beacon. Each needs a name and 1 to 3 qualities. It rises at the nearest free spot in rings around Home, and stepping stones lead to it from the island it was raised from.
 - Each island has its own look, drawn from a seed: outline and hills, grass and sand colours, and a mix of tree kinds (pine, round, birch, cypress, autumn, blossom). Home always looks the same.
-- An island's look also follows its Ora: grass and trees turn from dusty olive to green, flowers in its quality colours appear, and its beacon crystal glows brighter.
+- An island's look also follows its Ora (Home's does not): grass and trees turn from dusty olive to green, flowers in its quality colours appear, and its beacon crystal glows brighter.
 - **Letting go of an island** (from its details) removes it. Its Ora returns to Home, its builds go to Driftwood with an optional note, and the journal remembers its name. Islands raised from it are then reached from the island before it.
 
 ### Getting around
@@ -117,7 +122,7 @@ WASD or arrows to walk, Shift to run, Space to jump, mouse drag to look, scroll 
 
 1. **The qualities from career theory.** Which theory, and does each island still feed 1 to 3 of them? Should the custom one be renameable later?
 2. **The numbers.** Do 0.5 upkeep and the 12 / 15 growth bands make spreading out hard enough without making it a chore?
-3. **Home.** Should Home feed a quality of its own (rest, self), so keeping Ora free has a visible benefit?
+3. **Home.** Which special things belong at Home (a trophy cabinet for milestones, collections of builds by label), and should Home feed a quality of its own (rest, self), so keeping Ora free has a visible benefit?
 4. **Builds and Ora.** Is "one awake build per whole Ora" the right link, or should different forms cost different amounts?
 5. **The coach seeing the world.** Should a player be able to share a read-only view of their archipelago (or an exercise's answers) with their coach? That needs accounts or a share code.
 6. **Time.** Should there be seasons or an annual review, where the player looks back at how their Ora moved?
@@ -127,7 +132,7 @@ WASD or arrows to walk, Shift to run, Space to jump, mouse drag to look, scroll 
 
 ## Code map
 
-- `src/core/`: rules with no rendering. `rules.ts` (Ora, upkeep, islands, builds, growth), `tags.ts` (labels), `appearance.ts` (character options), `look.ts` (seeded island looks), `route.ts` (rowboat routes), `packs.ts` (exercise codes and progress), `terrain.ts` and `layout.ts` (island shapes, slots, stepping stones, jetties), `save.ts` (load, save, import with repair), `forms.ts`, `qualities.ts`, `prompts.ts`.
-- `src/world/`: the Three.js scene. `islandView.ts` draws one island and reacts to its Ora, `worldView.ts` owns everything and answers ground and collision queries, `builds.ts` makes each form, `avatar.ts` makes the character, `rowboat.ts` makes the rowboat and runs a ride, `player.ts` is the character controller, `followCamera.ts`, `water.ts`, `scene.ts`, `input.ts`.
+- `src/core/`: rules with no rendering. `rules.ts` (Ora, upkeep, islands, builds, growth), `split.ts` (the Ora split shown by the bar and the flag), `tags.ts` (labels), `appearance.ts` (character options), `look.ts` (seeded island looks), `route.ts` (rowboat routes), `packs.ts` (exercise codes and progress), `terrain.ts` and `layout.ts` (island shapes, slots, stepping stones, jetties), `save.ts` (load, save, import with repair), `forms.ts`, `qualities.ts`, `prompts.ts`.
+- `src/world/`: the Three.js scene. `islandView.ts` draws one island and reacts to its Ora, `worldView.ts` owns everything and answers ground and collision queries, `builds.ts` makes each form, `avatar.ts` makes the character, `oraFlag.ts` is the flag at Home, `rowboat.ts` makes the rowboat and runs a ride, `player.ts` is the character controller, `followCamera.ts`, `water.ts`, `scene.ts`, `input.ts`.
 - `src/ui/`: HUD, panels, the map, labels, wardrobe, title-screen flows and the coach editor, in plain DOM.
 - `tests/`: Vitest tests for the rules, labels, saves, exercise codes, layout, stepping stones, jetties and boat routes.

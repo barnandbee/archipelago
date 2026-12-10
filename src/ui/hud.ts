@@ -7,8 +7,8 @@ import { oraBarSegments } from './panels';
 
 const STEP_HINT: Record<StepType, string> = {
   reflect: 'Reflect at any beacon',
-  build: 'Build at any beacon',
-  milestone: 'Mark a milestone at any beacon',
+  build: 'Build at an island’s beacon',
+  milestone: 'Mark a milestone at an island’s beacon',
   raise: 'Raise an island from any beacon',
   allocate: 'Open your Ora',
 };

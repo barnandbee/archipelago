@@ -5,7 +5,9 @@ import { islandLook, pickTree, type IslandLook, type TreeKind } from '../core/lo
 import { qualityDef } from '../core/qualities';
 import { rng } from '../core/random';
 import { isBuildAwake } from '../core/rules';
+import type { OraPart } from '../core/split';
 import {
+  FLAG_SPOT,
   islandHeightLocal,
   jettyHeightLocal,
   jettyOf,
@@ -18,6 +20,7 @@ import {
 import type { Island, Tag } from '../core/types';
 import { makeBuildMesh, setDormant, type BuildMesh } from './builds';
 import { mat, PALETTE } from './palette';
+import { OraFlag } from './oraFlag';
 import { headingToYaw, makeRowboat, type Rowboat } from './rowboat';
 
 const SEABED = new THREE.Color('#3f8f9c');
@@ -88,6 +91,7 @@ export class IslandView {
   readonly jetty: Jetty;
   private boat: Rowboat;
   private wardrobe: THREE.Group | null = null;
+  private flag: OraFlag | null = null;
   /** Animated rise from the sea for newly raised islands. */
   riseOffset = 0;
 
@@ -123,6 +127,11 @@ export class IslandView {
     if (island.home) {
       this.wardrobe = makeWardrobe();
       this.group.add(this.wardrobe);
+      this.flag = new OraFlag();
+      this.flag.group.position.set(FLAG_SPOT.x, (islandHeightLocal(island, FLAG_SPOT.x, FLAG_SPOT.z) ?? 1.2) - 0.05, FLAG_SPOT.z);
+      // Face the spot where the player arrives, so the bands read on waking.
+      this.flag.group.rotation.y = Math.atan2(0 - FLAG_SPOT.x, 4.6 - FLAG_SPOT.z);
+      this.group.add(this.flag.group);
     }
 
     const beacon = island.home ? this.makeWell() : this.makeBeacon();
@@ -160,6 +169,16 @@ export class IslandView {
       this.wardrobe.position.set(spot.x, (islandHeightLocal(island, spot.x, spot.z) ?? 1.2) - 0.03, spot.z);
       this.wardrobe.rotation.y = Math.atan2(-spot.x, -spot.z);
     }
+  }
+
+  /** Home's flag flies the current Ora split. */
+  setOraSplit(parts: OraPart[], total: number): void {
+    this.flag?.setSplit(parts, total);
+  }
+
+  /** Local position of Home's flagpole, if this island has one. */
+  flagPosition(): { x: number; z: number } | null {
+    return this.flag ? { x: FLAG_SPOT.x, z: FLAG_SPOT.z } : null;
   }
 
   /** Local position of Home's wardrobe, if this island has one. */
@@ -204,6 +223,7 @@ export class IslandView {
     for (const { mesh, awake } of this.buildMeshes.values()) {
       if (awake && mesh.animate) mesh.animate(t + this.island.seed);
     }
+    this.flag?.update(t + this.island.seed);
     for (const p of this.pennants.values()) {
       p.flags.forEach((f, i) => {
         f.rotation.y = Math.sin(t * 3.1 + i * 1.7 + this.island.seed) * 0.35;
@@ -257,6 +277,7 @@ export class IslandView {
       out.push({ x: x + b.x, z: z + b.z, r: formDef(b.form).radius, top: 99 });
     }
     if (this.wardrobe) out.push({ x: x + this.wardrobe.position.x, z: z + this.wardrobe.position.z, r: 0.75, top: 99 });
+    if (this.flag) out.push({ x: x + FLAG_SPOT.x, z: z + FLAG_SPOT.z, r: 0.4, top: 99 });
     return out;
   }
 
@@ -309,6 +330,9 @@ export class IslandView {
     if (this.island.home) {
       const w = wardrobeSpot(this.island);
       if (Math.hypot(lx - w.x, lz - w.z) < 2.4) return true;
+      // The flagpole and the space its flag flies over.
+      if (Math.hypot(lx - FLAG_SPOT.x, lz - FLAG_SPOT.z) < 1.4) return true;
+      if (Math.hypot(lx - FLAG_SPOT.x - 1.4, lz - FLAG_SPOT.z - 0.45) < 2.2) return true;
     }
     return false;
   }

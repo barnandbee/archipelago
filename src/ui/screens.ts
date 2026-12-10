@@ -48,7 +48,7 @@ export function openOnboarding(onDone: (name: string, custom: string, appearance
         <div class="ora-intro"><span class="orb"></span><span class="orb"></span><span class="orb"></span></div>
         <p class="lede">You have <b>${STARTING_ORA} Ora</b>. Ora is your time and energy. Everything you raise and build here is held up by it, and there is only so much to go round.</p>
         <p>It grows slowly: when you reflect, mark milestones, finish exercises and come back after time away.</p>
-        <p>You will wake on Home. The well there holds your Ora until you give it to an island. Walk up to the well and ${
+        <p>You will wake on Home. The well there holds your Ora until you give it to an island, and you build on islands, not on Home. Walk up to the well and ${
           window.matchMedia('(pointer: coarse)').matches ? 'tap <b>Use</b>' : 'press <kbd>E</kbd>'
         } to begin.</p>
         <div class="row end"><button class="btn" data-back>Back</button><button class="btn primary" data-next>Wake up</button></div>`;

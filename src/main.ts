@@ -442,6 +442,7 @@ input.on('interact', () => {
     if (getIsland(state, it.islandId).home) openRowboat(ctx, it.islandId);
     else startRide(it.islandId, homeIsland(state).id);
   } else if (it.kind === 'wardrobe') openWardrobe(state.appearance, (a) => ctx.setAppearance(a));
+  else if (it.kind === 'flag') openOraPanel(ctx);
   else openExercises(ctx);
 });
 input.on('map', () => mode === 'play' && !isModalOpen() && openMap(ctx));

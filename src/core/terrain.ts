@@ -221,7 +221,10 @@ export function jettyTip(island: IslandShape & { home?: boolean }): { x: number;
 
 // ---------------------------------------------------------------- Home's wardrobe
 
-const WARDROBE_ANGLES = [-0.26, -1.3, 0.79, 2.88];
+const WARDROBE_ANGLES = [-0.26, 0.79, 2.88];
+
+/** Where the Ora flag stands on Home, in Home's local coordinates: behind the well, seen on arrival. */
+export const FLAG_SPOT = { x: 2.6, z: -3.7 };
 
 /**
  * Where the wardrobe stands on Home: the first of a few spots, all in gaps

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { formDef } from '../core/forms';
 import { freeOra, getIsland, islandVitality } from '../core/rules';
+import { oraSplit } from '../core/split';
 import { islandHeight, jettyTip, plateauRadius, stonesBetween, type Stone } from '../core/terrain';
 import type { WorldState } from '../core/types';
 import { IslandView, type Collider } from './islandView';
@@ -19,7 +20,8 @@ export type Interactable =
   | { kind: 'build'; islandId: string; buildId: string; x: number; z: number; range: number; label: string }
   | { kind: 'bottle'; x: number; z: number; range: number; label: string }
   | { kind: 'jetty'; islandId: string; x: number; z: number; range: number; label: string }
-  | { kind: 'wardrobe'; x: number; z: number; range: number; label: string };
+  | { kind: 'wardrobe'; x: number; z: number; range: number; label: string }
+  | { kind: 'flag'; x: number; z: number; range: number; label: string };
 
 interface StoneSet {
   key: string;
@@ -50,6 +52,7 @@ export class WorldView {
   /** Make the scene match the world state. New islands rise from the sea unless this is the first load. */
   sync(state: WorldState, firstLoad = false): void {
     const free = freeOra(state);
+    const split = oraSplit(state);
     const seen = new Set<string>();
     for (const island of state.islands) {
       seen.add(island.id);
@@ -61,6 +64,7 @@ export class WorldView {
       }
       const sub = island.home ? `${free.toFixed(1)} Ora resting here` : `${island.ora.toFixed(1)} Ora`;
       view.sync(island, islandVitality(state, island), sub, free, state.tags);
+      if (island.home) view.setOraSplit(split, state.oraTotal);
     }
     for (const [id, view] of this.islands) {
       if (!seen.has(id)) {
@@ -213,6 +217,8 @@ export class WorldView {
     const homeView = home ? this.islands.get(home.id) : undefined;
     const w = homeView?.wardrobePosition();
     if (home && w) items.push({ kind: 'wardrobe', x: home.x + w.x, z: home.z + w.z, range: 2.0, label: 'Change how you look' });
+    const f = homeView?.flagPosition();
+    if (home && f) items.push({ kind: 'flag', x: home.x + f.x, z: home.z + f.z, range: 2.0, label: 'See how your Ora is split' });
     this.interactCache = items;
   }
 

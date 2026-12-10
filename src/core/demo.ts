@@ -34,6 +34,5 @@ export function createDemoWorld(now = Date.now()): WorldState {
   // The band has had Ora moved away from it, so its bell is asleep.
   const band = add('The band', ['custom', 'connection'], 1, [['bell', 'Friday gigs', 2.0, 2.4, [friends.id]]]);
   setIslandOra(s, band.id, 0.5);
-  placeBuild(s, 'home', { form: 'bench', label: 'Quiet mornings', story: '', x: -3.6, z: 3.2, rot: 0.8 }, now);
   return s;
 }

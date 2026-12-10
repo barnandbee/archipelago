@@ -14,7 +14,7 @@ import {
   STEP_TYPES,
 } from '../core/packs';
 import { randomPrompt } from '../core/prompts';
-import { FREE_COLOR, QUALITIES, qualityDef, qualityName } from '../core/qualities';
+import { QUALITIES, qualityDef, qualityName } from '../core/qualities';
 import {
   addReflection,
   buildCapacity,
@@ -27,6 +27,7 @@ import {
   GROWTH_BANDS,
   growthFor,
   growthRate,
+  homeIsland,
   isBuildAwake,
   islandCount,
   islandNameById,
@@ -49,6 +50,7 @@ import {
   upkeepOra,
 } from '../core/rules';
 import { exportWorld, parseWorld } from '../core/save';
+import { oraSplit } from '../core/split';
 import type { FormId, Island, QualityId, StepType, WorldState } from '../core/types';
 import type { GameContext } from './context';
 import { $, $$, closeModal, copyText, esc, formatDate, formatOra, openModal, toast } from './dom';
@@ -111,23 +113,12 @@ function showError(root: HTMLElement, message: string): void {
   el.textContent = message;
 }
 
-/** The pieces of the one Ora bar: qualities, upkeep, then what rests free at Home. */
-export function oraParts(state: WorldState): { name: string; color: string; value: number; cls: string }[] {
-  const values = qualityValues(state);
-  const free = freeOra(state);
-  const upkeep = upkeepOra(state);
-  const parts = QUALITIES.filter((q) => values[q.id] > 0.001).map((q) => ({ name: qualityName(q.id, state), color: q.color, value: values[q.id], cls: '' }));
-  if (upkeep > 0.001) parts.push({ name: `Keeping ${islandCount(state)} island${islandCount(state) === 1 ? '' : 's'} going`, color: '', value: upkeep, cls: 'upkeep' });
-  if (free > 0.001) parts.push({ name: 'Free, resting at Home', color: FREE_COLOR, value: free, cls: 'free' });
-  return parts;
-}
-
 export function oraBarSegments(state: WorldState): string {
   const total = Math.max(0.01, state.oraTotal);
-  return oraParts(state)
+  return oraSplit(state)
     .map(
       (p) =>
-        `<span class="${p.cls}" style="width:${((p.value / total) * 100).toFixed(2)}%;${p.color && !p.cls ? `background:${p.color}` : ''}" title="${esc(p.name)}: ${formatOra(p.value)}"></span>`,
+        `<span class="${p.kind === 'quality' ? '' : p.kind}" style="width:${((p.value / total) * 100).toFixed(2)}%;${p.kind === 'quality' ? `background:${p.color}` : ''}" title="${esc(p.name)}: ${formatOra(p.value)}"></span>`,
     )
     .join('');
 }
@@ -180,15 +171,12 @@ export function openIslandMenu(ctx: GameContext, islandId: string): void {
 
   let buildReason = 'Place something that stands for what matters here.';
   if (!canBuild(island)) {
-    buildReason = island.home
-      ? `Home holds ${cap} builds.`
-      : island.ora < 1
-        ? 'Give this island at least 1 Ora to build here.'
-        : `Full. Each whole Ora holds one build (${cap} now).`;
+    buildReason = island.ora < 1 ? 'Give this island at least 1 Ora to build here.' : `Full. Each whole Ora holds one build (${cap} now).`;
   }
+  const others = state.islands.length - 1;
 
   const stats = island.home
-    ? `<p><b>${formatOra(free)}</b> Ora resting here, not given to any island. Holds ${cap} builds · ${built} built.</p>`
+    ? `<p><b>${formatOra(free)}</b> Ora resting here, not given to any island.</p>`
     : `<p><b>${formatOra(island.ora)}</b> Ora · holds ${cap} build${cap === 1 ? '' : 's'} · ${built} built${asleep ? ` · <span class="asleep">${asleep} asleep</span>` : ''}</p>`;
 
   const step = currentStep(state);
@@ -211,14 +199,25 @@ export function openIslandMenu(ctx: GameContext, islandId: string): void {
     wide: true,
     html: `
       <div class="island-head">
-        ${island.home ? '<p class="lede">The well at Home holds the Ora you have not given to any island.</p>' : qualityChips(state, island.qualities)}
-        <div class="vital"><span style="width:${(vitality * 100).toFixed(0)}%"></span></div>
+        ${island.home ? '<p class="lede">Home is where you live. The well holds the Ora you have not given to any island, and the flag flies how all of it is split.</p>' : qualityChips(state, island.qualities)}
+        ${island.home ? '' : `<div class="vital"><span style="width:${(vitality * 100).toFixed(0)}%"></span></div>`}
         ${stats}
       </div>
       <div class="actions">
         ${action('reflect', 'Reflect', reflectReward ? `Answer a question about ${island.home ? 'yourself' : esc(island.name)}. +${formatOra(growthFor(state.oraTotal, reflectReward))} Ora` : 'Answer a question. Today’s Ora from reflecting is used up, but it still goes in your journal.', { hot: step?.type === 'reflect' })}
-        ${action('build', 'Build here', buildReason, { disabled: !canBuild(island), hot: step?.type === 'build' })}
-        ${action('milestone', 'Mark a milestone', `Raise a standing stone for something that happened.${milestoneReward ? ` +${formatOra(growthFor(state.oraTotal, milestoneReward))} Ora` : ''}`, { hot: step?.type === 'milestone' })}
+        ${
+          island.home
+            ? action(
+                'islands-only',
+                'Build on an island',
+                others
+                  ? 'Builds and milestones go on islands. Take the rowboat or the stepping stones to one.'
+                  : 'Builds and milestones go on islands. Raise your first one.',
+                { hot: step?.type === 'build' || step?.type === 'milestone' },
+              )
+            : `${action('build', 'Build here', buildReason, { disabled: !canBuild(island), hot: step?.type === 'build' })}
+        ${action('milestone', 'Mark a milestone', `Raise a standing stone for something that happened.${milestoneReward ? ` +${formatOra(growthFor(state.oraTotal, milestoneReward))} Ora` : ''}`, { hot: step?.type === 'milestone' })}`
+        }
         ${action(
           'raise',
           'Raise a new island',
@@ -231,8 +230,13 @@ export function openIslandMenu(ctx: GameContext, islandId: string): void {
         ${island.home ? action('exercises', 'Exercises', state.inbox.length ? `${state.inbox.length} waiting to be opened.` : 'Open a code from a coach, or try a sample.') : action('details', 'Rename, refocus or let go', 'Change its name or what it feeds, or release the whole island.')}
         ${island.home ? action('journal', 'Journal', 'Your reflections, Ora history and released builds.') : ''}
       </div>
-      <h3 class="sub">On this island</h3>
-      ${listItems ? `<ul class="build-list">${listItems}</ul>` : '<p class="empty">Nothing built here yet.</p>'}
+      ${
+        island.home
+          ? listItems
+            ? `<h3 class="sub">Still on Home</h3><p class="muted">These were built before Home stopped taking builds. They can stay, or you can release them.</p><ul class="build-list">${listItems}</ul>`
+            : ''
+          : `<h3 class="sub">On this island</h3>${listItems ? `<ul class="build-list">${listItems}</ul>` : '<p class="empty">Nothing built here yet.</p>'}`
+      }
     `,
   });
 
@@ -244,6 +248,7 @@ export function openIslandMenu(ctx: GameContext, islandId: string): void {
     if (a === 'reflect') openReflect(ctx, island.id);
     else if (a === 'build') openBuildPicker(ctx, island.id, false);
     else if (a === 'milestone') openBuildPicker(ctx, island.id, true);
+    else if (a === 'islands-only') openBuildOnIsland(ctx, step?.type === 'milestone');
     else if (a === 'raise') openRaise(ctx, island.id);
     else if (a === 'ora') openOraPanel(ctx);
     else if (a === 'details') openIslandDetails(ctx, island.id);
@@ -309,15 +314,40 @@ const LABEL_EXAMPLES: Partial<Record<FormId, string>> = {
   bell: 'e.g. Speaking up in meetings',
 };
 
+/** Shown when the player tries to build at Home: builds and milestones go on islands. */
+export function openBuildOnIsland(ctx: GameContext, milestone: boolean): void {
+  const state = ctx.state;
+  const others = state.islands.filter((i) => !i.home);
+  const body = openModal({
+    title: milestone ? 'Mark a milestone' : 'Build',
+    html: `${exerciseBanner(state, milestone ? 'milestone' : 'build')}
+      <p>${milestone ? 'Milestones' : 'Builds'} go on islands. Home keeps the well, the flag and your free Ora.</p>
+      ${
+        others.length
+          ? '<p class="muted">Take the rowboat from the jetty, or hop across the stepping stones, then use the island’s beacon.</p>'
+          : '<p class="muted">You have no islands yet. Raise one first.</p>'
+      }
+      <div class="row">
+        ${others.length ? '<button class="btn primary" data-row>Take the rowboat</button>' : ''}
+        <button class="btn ${others.length ? '' : 'primary'}" data-raise ${canRaiseIsland(state) ? '' : 'disabled'}>Raise an island</button>
+        <button class="btn" data-close-btn>Not now</button>
+      </div>`,
+  });
+  body.querySelector('[data-row]')?.addEventListener('click', () => openRowboat(ctx, homeIsland(state).id));
+  $('[data-raise]', body).addEventListener('click', () => openRaise(ctx, homeIsland(state).id));
+  $('[data-close-btn]', body).addEventListener('click', () => closeModal());
+}
+
 export function openBuildPicker(ctx: GameContext, islandId: string, milestone: boolean): void {
   const state = ctx.state;
   const island = getIsland(state, islandId);
+  if (island.home) return openBuildOnIsland(ctx, milestone);
 
   if (!milestone && !canBuild(island)) {
     const body = openModal({
-      title: `Build on ${island.home ? 'Home' : island.name}`,
+      title: `Build on ${island.name}`,
       html: `${exerciseBanner(state, 'build')}
-        <p>${esc(island.home ? 'Home' : island.name)} cannot hold another build right now. Each whole Ora on an island holds one build.</p>
+        <p>${esc(island.name)} cannot hold another build right now. Each whole Ora on an island holds one build.</p>
         <div class="row"><button class="btn primary" data-ora>Move Ora</button><button class="btn" data-close-btn>Not now</button></div>
         <p class="muted">You can also release a build you no longer need: open it and choose “Release with gratitude”.</p>`,
     });
@@ -331,7 +361,7 @@ export function openBuildPicker(ctx: GameContext, islandId: string, milestone: b
   const reward = milestoneRewardAvailable(state, ctx.now());
 
   const body = openModal({
-    title: milestone ? 'Mark a milestone' : `Build on ${island.home ? 'Home' : island.name}`,
+    title: milestone ? 'Mark a milestone' : `Build on ${island.name}`,
     wide: !milestone,
     html: milestone
       ? `${exerciseBanner(state, 'milestone')}
@@ -859,13 +889,13 @@ export function openHelp(): void {
           <p><kbd>E</kbd> to use whatever you are next to. <kbd>Tab</kbd> opens your Ora, <kbd>M</kbd> the map, <kbd>J</kbd> your journal, <kbd>Esc</kbd> this menu.</p>
           <p>Hop across the stepping stones, or take the rowboat from the jetty at Home: pick an island and it rows you there. Every island’s jetty rows you back. If you slip off a stone, you’re put back on the last one.</p></section>
         <section><h3>Ora</h3>
-          <p>Ora is your time and energy. You start with ${STARTING_ORA}. Every island draws on it, so giving more to one means taking from another. It moves in half steps. Ora that isn’t given anywhere rests in the well at Home.</p>
+          <p>Ora is your time and energy. You start with ${STARTING_ORA}. Every island draws on it, so giving more to one means taking from another. It moves in half steps. Ora that isn’t given anywhere rests in the well at Home, and the flag at Home flies the same split as the bar at the top.</p>
           <p>Every island costs ${ISLAND_UPKEEP} Ora just to keep going, so you can have many islands, but committing to all of them is hard.</p>
           <p>Ora grows by reflecting, marking milestones, finishing exercises and coming back after time away, and more slowly the more you have.</p></section>
         <section><h3>Islands and qualities</h3>
           <p>Raise an island for each part of your life and choose which qualities it feeds. The bar at the top shows your Ora split by quality: what your islands add up to. When an island has run its course, you can let it go.</p></section>
         <section><h3>Building, labels and letting go</h3>
-          <p>Each whole Ora on an island holds one build. Choose a form for its meaning, then name it for yours. Add labels, your own words like “Italy” or “youth”, to trace themes across islands; they fly as small pennants and you can find them all under Labels or on the map.</p>
+          <p>Builds and milestones go on islands, not on Home. Each whole Ora on an island holds one build. Choose a form for its meaning, then name it for yours. Add labels, your own words like “Italy” or “youth”, to trace themes across islands; they fly as small pennants and you can find them all under Labels or on the map.</p>
           <p>If you move Ora away, the newest builds fall asleep until it comes back. When something has served its time, release it with gratitude and it is kept in your journal.</p></section>
         <section><h3>How you look</h3>
           <p>There is a wardrobe on Home. Change your clothes there whenever you like.</p></section>

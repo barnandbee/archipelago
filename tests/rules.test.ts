@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../src/core/appearance';
+import { oraSplit } from '../src/core/split';
 import {
   addReflection,
   applyReturnTide,
@@ -13,6 +14,7 @@ import {
   growthFor,
   isBuildAwake,
   islandNameById,
+  islandVitality,
   ISLAND_UPKEEP,
   placeBuild,
   qualityValues,
@@ -190,13 +192,14 @@ describe('labels', () => {
   it('are reused by name, follow builds across islands and can be removed everywhere', () => {
     const s = world();
     const a = raiseIsland(s, { name: 'Work', qualities: ['craft'], ora: 2, fromId: 'home' }, T0);
+    const fam = raiseIsland(s, { name: 'Family', qualities: ['connection'], ora: 1, fromId: 'home' }, T0);
     const italy = createTag(s, 'Italy');
     expect(createTag(s, ' italy ').id).toBe(italy.id);
     const youth = createTag(s, 'youth');
     expect(youth.color).not.toBe(italy.color);
     const b1 = placeBuild(s, a.id, { form: 'tower', label: 'Milan office', story: '', x: 1, z: 1, rot: 0, tags: [italy.id] }, T0).build;
-    const b2 = placeBuild(s, 'home', { form: 'bench', label: 'Nonna', story: '', x: -3, z: 3, rot: 0 }, T0).build;
-    expect(toggleBuildTag(s, 'home', b2.id, italy.id)).toBe(true);
+    const b2 = placeBuild(s, fam.id, { form: 'bench', label: 'Nonna', story: '', x: -3, z: 3, rot: 0 }, T0).build;
+    expect(toggleBuildTag(s, fam.id, b2.id, italy.id)).toBe(true);
     expect(tagUses(s, italy.id).map((u) => u.build.id).sort()).toEqual([b1.id, b2.id].sort());
     deleteTag(s, italy.id);
     expect(b1.tags).toEqual([]);
@@ -217,11 +220,12 @@ describe('saving', () => {
   it('keeps labels and appearance through a save', () => {
     const s = createWorld('Ash', 'Play', T0, { ...DEFAULT_APPEARANCE, hair: 'curly', outfit: 'overalls' });
     const tag = createTag(s, 'Italy');
-    placeBuild(s, 'home', { form: 'bench', label: 'Nonna', story: '', x: -3, z: 3, rot: 0, tags: [tag.id] }, T0);
+    const fam = raiseIsland(s, { name: 'Family', qualities: ['connection'], ora: 1, fromId: 'home' }, T0);
+    placeBuild(s, fam.id, { form: 'bench', label: 'Nonna', story: '', x: -3, z: 3, rot: 0, tags: [tag.id] }, T0);
     const back = parseWorld(exportWorld(s));
     expect(back.appearance.hair).toBe('curly');
     expect(back.tags[0].name).toBe('Italy');
-    expect(back.islands[0].builds[0].tags).toEqual([tag.id]);
+    expect(back.islands[1].builds[0].tags).toEqual([tag.id]);
   });
 
   it('repairs older saves to the current rules', () => {
@@ -257,5 +261,40 @@ describe('saving', () => {
   it('rejects files that are not worlds', () => {
     expect(() => parseWorld('{"hello":1}')).toThrow();
     expect(() => parseWorld('not json')).toThrow();
+  });
+});
+
+describe('Home', () => {
+  it('takes no builds or milestones and stays green however the Ora is split', () => {
+    const s = world();
+    const home = s.islands[0];
+    expect(canBuild(home)).toBe(false);
+    expect(() => placeBuild(s, 'home', { form: 'bench', label: 'Quiet mornings', story: '', x: -3, z: 3, rot: 0 }, T0)).toThrow(/islands/);
+    expect(() =>
+      placeBuild(s, 'home', { form: 'stone', label: 'First day', story: '', x: -3, z: 3, rot: 0, milestone: true }, T0),
+    ).toThrow(/islands/);
+    expect(islandVitality(s, home)).toBe(1);
+    raiseIsland(s, { name: 'Work', qualities: ['craft'], ora: freeOra(s) - ISLAND_UPKEEP, fromId: 'home' }, T0);
+    expect(freeOra(s)).toBe(0);
+    expect(islandVitality(s, home)).toBe(1);
+  });
+
+  it('keeps builds from older worlds awake', () => {
+    const s = world();
+    const home = s.islands[0];
+    home.builds.push({ id: 'b_old', form: 'bench', label: 'Old bench', story: '', x: -3, z: 3, rot: 0, createdAt: T0, tags: [] });
+    expect(isBuildAwake(home, home.builds[0])).toBe(true);
+  });
+});
+
+describe('Ora split', () => {
+  it('adds up to the total, in the order the bar and the flag show it', () => {
+    const s = world();
+    raiseIsland(s, { name: 'Studio', qualities: ['craft', 'purpose'], ora: 4, fromId: 'home' }, T0);
+    raiseIsland(s, { name: 'Family', qualities: ['connection'], ora: 2, fromId: 'home' }, T0);
+    const parts = oraSplit(s);
+    expect(parts.map((p) => p.kind)).toEqual(['quality', 'quality', 'quality', 'upkeep', 'free']);
+    expect(parts.reduce((sum, p) => sum + p.value, 0)).toBeCloseTo(s.oraTotal, 6);
+    expect(parts.find((p) => p.kind === 'upkeep')?.value).toBe(1);
   });
 });
