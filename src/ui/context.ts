@@ -1,5 +1,5 @@
 import type { AdvanceResult } from '../core/packs';
-import type { FormId, WorldState } from '../core/types';
+import type { Appearance, FormId, WorldState } from '../core/types';
 
 export interface PlacementRequest {
   islandId: string;
@@ -7,6 +7,7 @@ export interface PlacementRequest {
   label: string;
   story: string;
   milestone: boolean;
+  tags: string[];
 }
 
 /** What the panels need from the running game. */
@@ -21,6 +22,14 @@ export interface GameContext {
   startPlacement(req: PlacementRequest): void;
   /** Report an exercise step result so the HUD and toasts can react. */
   exerciseResult(result: AdvanceResult): void;
+  /** Where the player is on the map and which way they face. */
+  playerPosition(): { x: number; z: number; facing: number };
+  /** Row from the jetty the player is at to another island's jetty. */
+  startRide(fromIslandId: string, toIslandId: string): void;
+  /** Put the player back beside the well at Home. */
+  returnHome(): void;
+  /** Change how the character looks and save it. */
+  setAppearance(appearance: Appearance): void;
   replaceWorld(state: WorldState): void;
   deleteWorld(): void;
   exitToTitle(): void;

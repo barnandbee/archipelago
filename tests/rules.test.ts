@@ -1,22 +1,31 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_APPEARANCE } from '../src/core/appearance';
 import {
   addReflection,
   applyReturnTide,
   buildCapacity,
   canBuild,
+  canRaiseIsland,
   createWorld,
   dormantCount,
   freeOra,
+  grantOra,
+  growthFor,
   isBuildAwake,
+  islandNameById,
+  ISLAND_UPKEEP,
   placeBuild,
   qualityValues,
   raiseIsland,
   releaseBuild,
+  releaseIsland,
   REWARDS,
   setIslandOra,
   STARTING_ORA,
+  upkeepOra,
 } from '../src/core/rules';
 import { parseWorld, exportWorld } from '../src/core/save';
+import { createTag, deleteTag, tagUses, toggleBuildTag } from '../src/core/tags';
 
 const T0 = new Date(2026, 11, 9, 10, 0, 0).getTime();
 const DAY = 24 * 60 * 60 * 1000;
@@ -32,24 +41,47 @@ describe('splitting Ora', () => {
     expect(freeOra(s)).toBe(STARTING_ORA);
   });
 
-  it('cannot give an island more than the free Ora', () => {
+  it('cannot give an island more than the free Ora, after upkeep', () => {
     const s = world();
     const a = raiseIsland(s, { name: 'Work', qualities: ['craft'], ora: 7, fromId: 'home' }, T0);
     const b = raiseIsland(s, { name: 'Family', qualities: ['connection'], ora: 7, fromId: 'home' }, T0);
     expect(a.ora).toBe(7);
-    expect(b.ora).toBe(3);
+    // 10 - 2 × 0.5 upkeep - 7 = 2 left for Family.
+    expect(upkeepOra(s)).toBe(1);
+    expect(b.ora).toBe(2);
     expect(freeOra(s)).toBe(0);
-    expect(setIslandOra(s, b.id, 9)).toBe(3);
+    expect(setIslandOra(s, b.id, 9)).toBe(2);
     setIslandOra(s, a.id, 4);
-    expect(setIslandOra(s, b.id, 9)).toBe(6);
+    expect(setIslandOra(s, b.id, 9)).toBe(5);
     expect(freeOra(s)).toBe(0);
   });
 
-  it('keeps totals exact through many small moves', () => {
+  it('charges upkeep for every island and refuses a new one without it', () => {
+    const s = world();
+    raiseIsland(s, { name: 'A', qualities: ['craft'], ora: 9.5, fromId: 'home' }, T0);
+    expect(freeOra(s)).toBe(0);
+    expect(canRaiseIsland(s)).toBe(false);
+    expect(() => raiseIsland(s, { name: 'B', qualities: ['craft'], ora: 0, fromId: 'home' }, T0)).toThrow(/keep it going/);
+  });
+
+  it('moves Ora in half steps and leaves odd remainders resting at Home', () => {
     const s = world();
     const a = raiseIsland(s, { name: 'A', qualities: ['craft'], ora: 0, fromId: 'home' }, T0);
-    for (let i = 0; i < 100; i++) setIslandOra(s, a.id, a.ora + 0.07);
-    expect(a.ora + freeOra(s)).toBeCloseTo(STARTING_ORA, 6);
+    expect(setIslandOra(s, a.id, 1.3)).toBe(1.5);
+    expect(setIslandOra(s, a.id, 1.2)).toBe(1);
+    addReflection(s, { islandId: 'home', prompt: 'p', text: 't' }, T0);
+    // 10.2 total, 0.5 upkeep: the most A can hold is 9.5, and 0.2 rests at Home.
+    expect(setIslandOra(s, a.id, 20)).toBe(9.5);
+    expect(freeOra(s)).toBeCloseTo(0.2, 6);
+  });
+
+  it('keeps totals exact through many moves', () => {
+    const s = world();
+    const a = raiseIsland(s, { name: 'A', qualities: ['craft'], ora: 0, fromId: 'home' }, T0);
+    const b = raiseIsland(s, { name: 'B', qualities: ['craft'], ora: 0, fromId: 'home' }, T0);
+    for (let i = 0; i < 200; i++) setIslandOra(s, i % 3 ? a.id : b.id, ((i * 7) % 19) * 0.5);
+    expect(a.ora + b.ora + freeOra(s) + upkeepOra(s)).toBeCloseTo(STARTING_ORA, 6);
+    expect((a.ora * 2) % 1).toBe(0);
   });
 
   it('splits an island’s Ora evenly across the qualities it feeds', () => {
@@ -106,6 +138,18 @@ describe('builds and dormancy', () => {
 });
 
 describe('growing Ora', () => {
+  it('slows growth as the total rises', () => {
+    expect(growthFor(10, 0.2)).toBe(0.2);
+    expect(growthFor(11.9, 0.5)).toBe(0.3);
+    expect(growthFor(13, 1)).toBe(0.5);
+    expect(growthFor(14.8, 1)).toBe(0.32);
+    expect(growthFor(20, 0.5)).toBe(0.1);
+    const s = world();
+    s.oraTotal = 16;
+    expect(grantOra(s, 1, 'exercise', 'x', T0)).toBe(0.2);
+    expect(grantOra(s, 1, 'start', 'x', T0)).toBe(1);
+  });
+
   it('rewards the first few reflections each day, then keeps them without reward', () => {
     const s = world();
     let earned = 0;
@@ -125,6 +169,41 @@ describe('growing Ora', () => {
   });
 });
 
+describe('letting an island go', () => {
+  it('sends its builds to the driftwood, returns its Ora and rejoins its children', () => {
+    const s = world();
+    const a = raiseIsland(s, { name: 'Old job', qualities: ['craft'], ora: 2, fromId: 'home' }, T0);
+    const b = raiseIsland(s, { name: 'Side project', qualities: ['purpose'], ora: 1, fromId: a.id }, T0);
+    placeBuild(s, a.id, { form: 'workshop', label: 'Desk', story: '', x: 1, z: 1, rot: 0 }, T0);
+    addReflection(s, { islandId: a.id, prompt: 'p', text: 'about the old job' }, T0);
+    const before = freeOra(s);
+    releaseIsland(s, a.id, 'Thanks for the years', T0 + 5);
+    expect(s.islands.find((i) => i.id === a.id)).toBeUndefined();
+    expect(s.released.map((r) => r.build.label)).toEqual(['Desk']);
+    expect(freeOra(s)).toBeCloseTo(before + 2 + ISLAND_UPKEEP, 6);
+    expect(b.parentId).toBe('home');
+    expect(islandNameById(s, a.id)).toBe('Old job');
+  });
+});
+
+describe('labels', () => {
+  it('are reused by name, follow builds across islands and can be removed everywhere', () => {
+    const s = world();
+    const a = raiseIsland(s, { name: 'Work', qualities: ['craft'], ora: 2, fromId: 'home' }, T0);
+    const italy = createTag(s, 'Italy');
+    expect(createTag(s, ' italy ').id).toBe(italy.id);
+    const youth = createTag(s, 'youth');
+    expect(youth.color).not.toBe(italy.color);
+    const b1 = placeBuild(s, a.id, { form: 'tower', label: 'Milan office', story: '', x: 1, z: 1, rot: 0, tags: [italy.id] }, T0).build;
+    const b2 = placeBuild(s, 'home', { form: 'bench', label: 'Nonna', story: '', x: -3, z: 3, rot: 0 }, T0).build;
+    expect(toggleBuildTag(s, 'home', b2.id, italy.id)).toBe(true);
+    expect(tagUses(s, italy.id).map((u) => u.build.id).sort()).toEqual([b1.id, b2.id].sort());
+    deleteTag(s, italy.id);
+    expect(b1.tags).toEqual([]);
+    expect(b2.tags).toEqual([]);
+  });
+});
+
 describe('saving', () => {
   it('round-trips through export and import', () => {
     const s = world();
@@ -133,6 +212,46 @@ describe('saving', () => {
     addReflection(s, { islandId: isl.id, prompt: 'p', text: 'hello' }, T0);
     const back = parseWorld(exportWorld(s));
     expect(back).toEqual(JSON.parse(JSON.stringify(s)));
+  });
+
+  it('keeps labels and appearance through a save', () => {
+    const s = createWorld('Ash', 'Play', T0, { ...DEFAULT_APPEARANCE, hair: 'curly', outfit: 'overalls' });
+    const tag = createTag(s, 'Italy');
+    placeBuild(s, 'home', { form: 'bench', label: 'Nonna', story: '', x: -3, z: 3, rot: 0, tags: [tag.id] }, T0);
+    const back = parseWorld(exportWorld(s));
+    expect(back.appearance.hair).toBe('curly');
+    expect(back.tags[0].name).toBe('Italy');
+    expect(back.islands[0].builds[0].tags).toEqual([tag.id]);
+  });
+
+  it('repairs older saves to the current rules', () => {
+    const old = {
+      version: 1,
+      characterName: 'Old',
+      customQualityName: 'Play',
+      oraTotal: 10,
+      islands: [
+        { id: 'home', name: 'Home', qualities: [], ora: 0, x: 0, z: 0, radius: 9, seed: 3.7, slot: -1, parentId: null, builds: [], createdAt: T0, home: true },
+        { id: 'a', name: 'A', qualities: ['craft'], ora: 6.3, x: 26, z: 7, radius: 7, seed: 1.2, slot: 0, parentId: 'home', builds: [{ id: 'b', form: 'bench', label: 'x', story: '', x: 1, z: 1, rot: 0, createdAt: T0, tags: ['missing'] }], createdAt: T0 },
+        { id: 'c', name: 'C', qualities: ['vitality'], ora: 3.7, x: -26, z: 7, radius: 7, seed: 2.2, slot: 1, parentId: 'home', builds: [], createdAt: T0 },
+      ],
+      released: [],
+      reflections: [],
+      oraLog: [],
+      exercises: [],
+      activeExercise: null,
+      inbox: [],
+      lastVisit: T0,
+      createdAt: T0,
+    };
+    const s = parseWorld(JSON.stringify(old));
+    // Half steps, then trimmed so 1 Ora of upkeep fits: 6 + 3.5 + 1 = 10.5 → 5.5 + 3.5 + 1 = 10.
+    expect(s.islands[1].ora).toBe(5.5);
+    expect(s.islands[2].ora).toBe(3.5);
+    expect(freeOra(s)).toBe(0);
+    expect(s.islands[1].builds[0].tags).toEqual([]);
+    expect(s.appearance).toEqual(DEFAULT_APPEARANCE);
+    expect(s.tags).toEqual([]);
   });
 
   it('rejects files that are not worlds', () => {

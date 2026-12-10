@@ -19,26 +19,41 @@ import {
   addReflection,
   buildCapacity,
   canBuild,
+  canRaiseIsland,
   dormantCount,
+  floorStep,
   freeOra,
   getIsland,
+  GROWTH_BANDS,
+  growthFor,
+  growthRate,
   isBuildAwake,
+  islandCount,
+  islandNameById,
   islandVitality,
+  ISLAND_UPKEEP,
   MAX_ISLAND_QUALITIES,
+  maxIslandOra,
   milestoneRewardAvailable,
+  ORA_STEP,
   qualityValues,
   raiseIsland,
   reflectionRewardAvailable,
   regularBuildCount,
   releaseBuild,
+  releaseIsland,
   REWARDS,
   setIslandOra,
+  STARTING_ORA,
   updateIsland,
+  upkeepOra,
 } from '../core/rules';
 import { exportWorld, parseWorld } from '../core/save';
 import type { FormId, Island, QualityId, StepType, WorldState } from '../core/types';
 import type { GameContext } from './context';
 import { $, $$, closeModal, copyText, esc, formatDate, formatOra, openModal, toast } from './dom';
+import { mountTagPicker, openLabels, tagChips } from './labels';
+import { openMap } from './map';
 
 // ------------------------------------------------------------------ shared bits
 
@@ -96,19 +111,38 @@ function showError(root: HTMLElement, message: string): void {
   el.textContent = message;
 }
 
-function oraBar(state: WorldState): string {
+/** The pieces of the one Ora bar: qualities, upkeep, then what rests free at Home. */
+export function oraParts(state: WorldState): { name: string; color: string; value: number; cls: string }[] {
   const values = qualityValues(state);
-  const total = state.oraTotal;
   const free = freeOra(state);
-  const parts = QUALITIES.filter((q) => values[q.id] > 0.001)
-    .map((q) => ({ name: qualityName(q.id, state), color: q.color, value: values[q.id], free: false }))
-    .concat(free > 0.001 ? [{ name: 'Free', color: FREE_COLOR, value: free, free: true }] : []);
-  return `<div class="big-bar">${parts
+  const upkeep = upkeepOra(state);
+  const parts = QUALITIES.filter((q) => values[q.id] > 0.001).map((q) => ({ name: qualityName(q.id, state), color: q.color, value: values[q.id], cls: '' }));
+  if (upkeep > 0.001) parts.push({ name: `Keeping ${islandCount(state)} island${islandCount(state) === 1 ? '' : 's'} going`, color: '', value: upkeep, cls: 'upkeep' });
+  if (free > 0.001) parts.push({ name: 'Free, resting at Home', color: FREE_COLOR, value: free, cls: 'free' });
+  return parts;
+}
+
+export function oraBarSegments(state: WorldState): string {
+  const total = Math.max(0.01, state.oraTotal);
+  return oraParts(state)
     .map(
       (p) =>
-        `<span class="${p.free ? 'free' : ''}" style="width:${((p.value / total) * 100).toFixed(2)}%;${p.free ? '' : `background:${p.color}`}" title="${esc(p.name)} ${formatOra(p.value)}"></span>`,
+        `<span class="${p.cls}" style="width:${((p.value / total) * 100).toFixed(2)}%;${p.color && !p.cls ? `background:${p.color}` : ''}" title="${esc(p.name)}: ${formatOra(p.value)}"></span>`,
     )
-    .join('')}</div>`;
+    .join('');
+}
+
+function oraBar(state: WorldState): string {
+  return `<div class="big-bar">${oraBarSegments(state)}</div>`;
+}
+
+/** Plain words for how fast Ora grows at the moment. */
+function growthNote(state: WorldState): string {
+  const rate = growthRate(state.oraTotal);
+  const [full, half] = GROWTH_BANDS;
+  if (rate >= 1) return `Ora grows at full pace until you have ${full.upTo}, then at half pace until ${half.upTo}, then slowly.`;
+  if (rate >= 0.5) return `You have more than ${full.upTo} Ora, so it now grows at half pace. Past ${half.upTo} it grows slowly.`;
+  return `You have more than ${half.upTo} Ora, so it now grows slowly. More Ora won’t solve everything: choosing does.`;
 }
 
 function qualityGrid(state: WorldState): string {
@@ -182,12 +216,19 @@ export function openIslandMenu(ctx: GameContext, islandId: string): void {
         ${stats}
       </div>
       <div class="actions">
-        ${action('reflect', 'Reflect', reflectReward ? `Answer a question about ${island.home ? 'yourself' : esc(island.name)}. +${REWARDS.reflection} Ora` : 'Answer a question. Today’s Ora from reflecting is used up, but it still goes in your journal.', { hot: step?.type === 'reflect' })}
+        ${action('reflect', 'Reflect', reflectReward ? `Answer a question about ${island.home ? 'yourself' : esc(island.name)}. +${formatOra(growthFor(state.oraTotal, reflectReward))} Ora` : 'Answer a question. Today’s Ora from reflecting is used up, but it still goes in your journal.', { hot: step?.type === 'reflect' })}
         ${action('build', 'Build here', buildReason, { disabled: !canBuild(island), hot: step?.type === 'build' })}
-        ${action('milestone', 'Mark a milestone', `Raise a standing stone for something that happened.${milestoneReward ? ` +${REWARDS.milestone} Ora` : ''}`, { hot: step?.type === 'milestone' })}
-        ${action('raise', 'Raise a new island', 'For another part of your life. Stepping stones will lead to it from here.', { hot: step?.type === 'raise' })}
+        ${action('milestone', 'Mark a milestone', `Raise a standing stone for something that happened.${milestoneReward ? ` +${formatOra(growthFor(state.oraTotal, milestoneReward))} Ora` : ''}`, { hot: step?.type === 'milestone' })}
+        ${action(
+          'raise',
+          'Raise a new island',
+          canRaiseIsland(state)
+            ? `For another part of your life. Keeping it going costs ${ISLAND_UPKEEP} Ora.`
+            : `A new island needs ${ISLAND_UPKEEP} Ora free to keep it going. Move some back to Home first.`,
+          { hot: step?.type === 'raise', disabled: !canRaiseIsland(state) },
+        )}
         ${action('ora', 'Move Ora', 'Change how your Ora is split between islands.', { hot: step?.type === 'allocate' })}
-        ${island.home ? action('exercises', 'Exercises', state.inbox.length ? `${state.inbox.length} waiting to be opened.` : 'Open a code from a coach, or try a sample.') : action('details', 'Rename or refocus', 'Change its name or the qualities it feeds.')}
+        ${island.home ? action('exercises', 'Exercises', state.inbox.length ? `${state.inbox.length} waiting to be opened.` : 'Open a code from a coach, or try a sample.') : action('details', 'Rename, refocus or let go', 'Change its name or what it feeds, or release the whole island.')}
         ${island.home ? action('journal', 'Journal', 'Your reflections, Ora history and released builds.') : ''}
       </div>
       <h3 class="sub">On this island</h3>
@@ -231,7 +272,7 @@ export function openReflect(ctx: GameContext, islandId: string): void {
       <label class="field"><span class="sr">Your answer</span>
         <textarea rows="6" data-text placeholder="Write as much or as little as you like. This stays on this device." autofocus></textarea>
       </label>
-      <p class="muted">${reward ? `+${REWARDS.reflection} Ora for this reflection.` : 'You have had today’s Ora from reflecting. This still goes in your journal.'}</p>
+      <p class="muted">${reward ? `+${formatOra(growthFor(state.oraTotal, reward))} Ora for this reflection.` : 'You have had today’s Ora from reflecting. This still goes in your journal.'}</p>
       <div class="row end"><button class="btn primary" data-save>Keep this</button></div>`,
   });
 
@@ -297,7 +338,8 @@ export function openBuildPicker(ctx: GameContext, islandId: string, milestone: b
         <p class="lede">A standing stone for something that happened: a first, a finish, a turning point. Milestones never go dormant and take no build space.</p>
         <label class="field"><span>What happened?</span><input data-label maxlength="60" placeholder="e.g. First paid commission" autofocus></label>
         <label class="field"><span>Anything you want to remember about it <em>(optional)</em></span><textarea data-story rows="4"></textarea></label>
-        <p class="muted">${reward ? `+${REWARDS.milestone} Ora when you place it.` : 'You have had today’s Ora from milestones. The stone still stands.'}</p>
+        <div class="field"><span>Labels <em>(optional)</em></span><div data-tags></div></div>
+        <p class="muted">${reward ? `+${formatOra(growthFor(state.oraTotal, reward))} Ora when you place it.` : 'You have had today’s Ora from milestones. The stone still stands.'}</p>
         <div class="row end"><button class="btn primary" data-go>Choose where it stands</button></div>`
       : `${exerciseBanner(state, 'build')}
         <div class="forms" role="radiogroup" aria-label="What to build">${FORMS.map(
@@ -306,7 +348,13 @@ export function openBuildPicker(ctx: GameContext, islandId: string, milestone: b
         ).join('')}</div>
         <label class="field"><span>What does it stand for here?</span><input data-label maxlength="60" placeholder="${esc(LABEL_EXAMPLES[suggested] ?? '')}"></label>
         <label class="field"><span>The story behind it <em>(optional)</em></span><textarea data-story rows="3" placeholder="Why it matters, where it came from, what it asks of you."></textarea></label>
+        <div class="field"><span>Labels <em>(optional, your own words for themes, like “Italy” or “youth”)</em></span><div data-tags></div></div>
         <div class="row end"><button class="btn primary" data-go>Choose where it goes</button></div>`,
+  });
+  let tags: string[] = [];
+  mountTagPicker($('[data-tags]', body), state, tags, (ids) => {
+    tags = ids;
+    ctx.commit();
   });
 
   let form: FormId = milestone ? 'stone' : suggested;
@@ -323,7 +371,7 @@ export function openBuildPicker(ctx: GameContext, islandId: string, milestone: b
     if (!label) return showError(body, milestone ? 'Name what happened.' : 'Name what it stands for, so you remember.');
     const story = ($('[data-story]', body) as HTMLTextAreaElement).value;
     closeModal();
-    ctx.startPlacement({ islandId: island.id, form, label, story, milestone });
+    ctx.startPlacement({ islandId: island.id, form, label, story, milestone, tags });
   });
 }
 
@@ -333,7 +381,9 @@ export function openRaise(ctx: GameContext, fromId: string): void {
   const state = ctx.state;
   const from = getIsland(state, fromId);
   const free = freeOra(state);
-  const start = Math.min(2, free);
+  const canRaise = canRaiseIsland(state);
+  const max = canRaise ? floorStep(free - ISLAND_UPKEEP) : 0;
+  const start = Math.min(2, max);
 
   const body = openModal({
     title: 'Raise a new island',
@@ -345,10 +395,11 @@ export function openRaise(ctx: GameContext, fromId: string): void {
       <div class="field"><span>What does it feed? Choose up to ${MAX_ISLAND_QUALITIES}.</span>${qualityPicker(state, [])}</div>
       <div class="field">
         <span>Starting Ora</span>
-        <input type="range" data-ora min="0" max="${free.toFixed(1)}" step="0.1" value="${start.toFixed(1)}" ${free <= 0 ? 'disabled' : ''} aria-label="Starting Ora">
+        <input type="range" data-ora min="0" max="${max.toFixed(1)}" step="${ORA_STEP}" value="${start.toFixed(1)}" ${max <= 0 ? 'disabled' : ''} aria-label="Starting Ora">
         <p class="slider-note" data-note></p>
       </div>
-      <div class="row end"><button class="btn primary" data-raise>Raise it</button></div>`,
+      <p class="muted">Every island costs ${ISLAND_UPKEEP} Ora just to keep going, on top of what you give it. Lots of islands means less to go round.</p>
+      <div class="row end"><button class="btn primary" data-raise ${canRaise ? '' : 'disabled'}>Raise it</button></div>`,
   });
 
   const slider = $('[data-ora]', body) as HTMLInputElement;
@@ -356,10 +407,11 @@ export function openRaise(ctx: GameContext, fromId: string): void {
   const readQualities = wirePicker(body);
   const renderNote = () => {
     const v = Number(slider.value);
-    note.textContent =
-      free <= 0
-        ? 'All your Ora is given out. The island will start bare until you move some Ora to it.'
-        : `${formatOra(v)} Ora · holds ${Math.floor(v + 1e-6)} build${Math.floor(v + 1e-6) === 1 ? '' : 's'} · ${formatOra(free - v)} left free at Home`;
+    note.textContent = !canRaise
+      ? `You need ${ISLAND_UPKEEP} Ora free to keep a new island going. Move some Ora back to Home first.`
+      : max <= 0
+        ? `${ISLAND_UPKEEP} Ora will keep it going, and that is all you have free. It will start bare until you move Ora to it.`
+        : `${formatOra(v)} Ora · holds ${Math.floor(v + 1e-6)} build${Math.floor(v + 1e-6) === 1 ? '' : 's'} · ${formatOra(free - ISLAND_UPKEEP - v)} left free at Home`;
   };
   slider.addEventListener('input', renderNote);
   renderNote();
@@ -391,9 +443,35 @@ export function openIslandDetails(ctx: GameContext, islandId: string): void {
     html: `
       <label class="field"><span>Name</span><input data-name maxlength="40" value="${esc(island.name)}"></label>
       <div class="field"><span>What it feeds (up to ${MAX_ISLAND_QUALITIES})</span>${qualityPicker(state, island.qualities)}</div>
-      <div class="row end"><button class="btn" data-back>Back</button><button class="btn primary" data-save>Save</button></div>`,
+      <div class="row end"><button class="btn" data-back>Back</button><button class="btn primary" data-save>Save</button></div>
+      <h3 class="sub">Let it go</h3>
+      <p class="muted">If this part of your life has run its course, you can release the whole island. ${
+        island.builds.length === 0 ? 'It has no builds.' : island.builds.length === 1 ? 'Its build goes to the Driftwood in your journal.' : `Its ${island.builds.length} builds go to the Driftwood in your journal.`
+      } Its ${formatOra(island.ora)} Ora, plus the ${ISLAND_UPKEEP} that kept it going, returns to Home.</p>
+      <div data-release-box hidden>
+        <label class="field"><span>A few words to it <em>(optional)</em></span><textarea data-note rows="3" placeholder="Thank you for…"></textarea></label>
+        <div class="row end"><button class="btn" data-keep>Keep it</button><button class="btn warm" data-confirm>Release ${esc(island.name)}</button></div>
+      </div>
+      <div class="row" data-release-row><button class="btn ghost" data-release>Release this island with gratitude</button></div>`,
   });
   const read = wirePicker(body);
+  $('[data-release]', body).addEventListener('click', () => {
+    $('[data-release-box]', body).hidden = false;
+    $('[data-release-row]', body).hidden = true;
+  });
+  $('[data-keep]', body).addEventListener('click', () => {
+    $('[data-release-box]', body).hidden = true;
+    $('[data-release-row]', body).hidden = false;
+  });
+  $('[data-confirm]', body).addEventListener('click', () => {
+    const name = island.name;
+    const standingOnIt = ctx.currentIslandId() === islandId;
+    releaseIsland(state, islandId, ($('[data-note]', body) as HTMLTextAreaElement).value, ctx.now());
+    closeModal();
+    ctx.commit();
+    if (standingOnIt) ctx.returnHome();
+    toast(`${name} is released with gratitude. Its Ora rests at Home.`);
+  });
   $('[data-back]', body).addEventListener('click', () => openIslandMenu(ctx, islandId));
   $('[data-save]', body).addEventListener('click', () => {
     try {
@@ -421,6 +499,8 @@ export function openBuildCard(ctx: GameContext, islandId: string, buildId: strin
     html: `
       <p class="from">${esc(form.name)} on ${esc(island.home ? 'Home' : island.name)} · since ${esc(formatDate(build.createdAt))}</p>
       <p class="meaning">${esc(form.meaning)}</p>
+      <div data-tag-view>${tagChips(state, build.tags)}</div>
+      <div class="field" data-tag-edit hidden><span>Labels</span><div data-tags></div></div>
       <div class="story" data-view>${build.story ? esc(build.story).replace(/\n/g, '<br>') : '<span class="muted">No story yet.</span>'}</div>
       <p class="status ${status.awake ? 'awake' : 'asleep'}">${esc(status.text)}</p>
       <div class="edit" data-edit hidden>
@@ -435,8 +515,21 @@ export function openBuildCard(ctx: GameContext, islandId: string, buildId: strin
       </div>
       <div class="row" data-buttons>
         <button class="btn" data-edit-btn>Edit</button>
+        <button class="btn" data-tags-btn>Labels</button>
         <button class="btn ghost" data-release>Release with gratitude</button>
       </div>`,
+  });
+  $('[data-tags-btn]', body).addEventListener('click', () => {
+    const edit = $('[data-tag-edit]', body);
+    edit.hidden = !edit.hidden;
+    $('[data-tag-view]', body).hidden = !edit.hidden;
+    if (!edit.hidden) {
+      mountTagPicker($('[data-tags]', body), state, build.tags, (ids) => {
+        build.tags = [...ids];
+        $('[data-tag-view]', body).innerHTML = tagChips(state, build.tags);
+        ctx.commit();
+      });
+    }
   });
 
   const show = (sel: string, on: boolean) => (($(sel, body) as HTMLElement).hidden = !on);
@@ -481,7 +574,7 @@ export function openOraPanel(ctx: GameContext): void {
     wide: true,
     html: `
       ${exerciseBanner(state, 'allocate')}
-      <p class="lede">Ora is your time and energy. There is only so much, and every island draws on the same supply. To give one island more, take it from another or from what rests at Home.</p>
+      <p class="lede">Ora is your time and energy. There is only so much, and every island draws on the same supply. It moves in half steps. To give one island more, take it from another or from what rests at Home.</p>
       <div data-bar></div>
       <p class="ora-summary" data-summary></p>
       ${
@@ -491,7 +584,7 @@ export function openOraPanel(ctx: GameContext): void {
               .map(
                 (i) => `<div class="alloc" data-id="${i.id}">
                   <div class="alloc-top"><span class="alloc-name">${qualityDots(i.qualities)} ${esc(i.name)}</span><output data-out></output></div>
-                  <input type="range" min="0" step="0.1" value="${i.ora.toFixed(1)}" aria-label="Ora for ${esc(i.name)}">
+                  <input type="range" min="0" step="${ORA_STEP}" value="${i.ora.toFixed(1)}" aria-label="Ora for ${esc(i.name)}">
                   <div class="alloc-note" data-note></div>
                 </div>`,
               )
@@ -499,20 +592,25 @@ export function openOraPanel(ctx: GameContext): void {
       }
       <h3 class="sub">What it adds up to</h3>
       <div data-q></div>
-      <p class="muted">Moving Ora away puts an island’s newest builds to sleep. Nothing is lost: give the Ora back and they wake.</p>
+      <p class="muted">Moving Ora away puts an island’s newest builds to sleep. Nothing is lost: give the Ora back and they wake. Every island also costs ${ISLAND_UPKEEP} Ora to keep going, whatever you give it.</p>
+      <p class="muted">${esc(growthNote(state))}</p>
       <div class="row end"><button class="btn primary" data-done>${allocStep ? 'This is how I want it' : 'Done'}</button></div>`,
   });
 
   const refresh = () => {
     const free = freeOra(state);
     $('[data-bar]', body).innerHTML = oraBar(state);
-    $('[data-summary]', body).innerHTML = `<b>${formatOra(state.oraTotal)}</b> Ora in all · <b>${formatOra(free)}</b> free at Home`;
+    const upkeep = upkeepOra(state);
+    $('[data-summary]', body).innerHTML = `<b>${formatOra(state.oraTotal)}</b> Ora in all${
+      upkeep ? ` · <b>${formatOra(upkeep)}</b> keeps ${islandCount(state)} island${islandCount(state) === 1 ? '' : 's'} going` : ''
+    } · <b>${formatOra(free)}</b> free at Home`;
     $('[data-q]', body).innerHTML = qualityGrid(state);
     for (const row of $$('.alloc', body)) {
       const island = getIsland(state, row.dataset.id!);
       const input = row.querySelector('input')!;
-      input.max = (island.ora + free).toFixed(1);
-      input.disabled = island.ora + free <= 0;
+      const max = maxIslandOra(state, island);
+      input.max = max.toFixed(1);
+      input.disabled = max <= 0;
       row.querySelector('[data-out]')!.textContent = formatOra(island.ora);
       const cap = buildCapacity(island);
       const built = regularBuildCount(island);
@@ -561,10 +659,7 @@ export function openJournal(ctx: GameContext, tab: JournalTab = 'reflections'): 
       .map((t) => `<button role="tab" data-tab="${t.id}" aria-selected="${t.id === tab}">${t.label}</button>`)
       .join('')}</div><div class="tab-body" data-body></div>`,
   });
-  const islandName = (id: string) => {
-    const i = state.islands.find((x) => x.id === id);
-    return i ? (i.home ? 'Home' : i.name) : 'A sunken island';
-  };
+  const islandName = (id: string) => islandNameById(state, id);
   const render = (t: JournalTab) => {
     $$('[data-tab]', body).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
     const el = $('[data-body]', body);
@@ -580,14 +675,22 @@ export function openJournal(ctx: GameContext, tab: JournalTab = 'reflections'): 
         : '<p class="empty">No reflections yet. Every beacon has a question waiting.</p>';
     } else if (t === 'ora') {
       el.innerHTML = `<p class="lede">Ora grows slowly: ${REWARDS.reflection} for a reflection (${REWARDS.reflectionsPerDay} a day), ${REWARDS.milestone} for a milestone (${REWARDS.milestonesPerDay} a day), a coach’s exercise the first time you finish it, and a small tide when you come back after a day or more.</p>
+        <p class="muted">${esc(growthNote(state))}</p>
         <ul class="log">${[...state.oraLog]
           .reverse()
           .map((e) => `<li><b>+${formatOra(e.amount)}</b><span>${esc(e.reason)}</span><time>${esc(formatDate(e.at))}</time></li>`)
           .join('')}</ul>`;
     } else if (t === 'driftwood') {
       const list = [...state.released].reverse();
-      el.innerHTML = list.length
+      const islandsLetGo = [...state.releasedIslands].reverse();
+      el.innerHTML = list.length || islandsLetGo.length
         ? `<p class="lede">Things you released with gratitude.</p>` +
+          islandsLetGo
+            .map(
+              (i) => `<article class="entry"><header><b>${esc(i.name)}</b><span>Island · ${esc(formatDate(i.createdAt))} to ${esc(formatDate(i.releasedAt))}</span></header>
+                ${i.note ? `<p class="note">“${esc(i.note)}”</p>` : ''}</article>`,
+            )
+            .join('') +
           list
             .map(
               (r) => `<article class="entry"><header><b>${esc(r.build.label)}</b><span>${esc(formDef(r.build.form).name)} from ${esc(r.islandName)} · ${esc(formatDate(r.build.createdAt))} to ${esc(formatDate(r.releasedAt))}</span></header>
@@ -712,7 +815,9 @@ export function openMenu(ctx: GameContext): void {
     html: `
       <div class="menu-list">
         <button class="btn" data-m="resume">Back to the archipelago</button>
+        <button class="btn" data-m="map">Map</button>
         <button class="btn" data-m="journal">Journal</button>
+        <button class="btn" data-m="labels">Labels</button>
         <button class="btn" data-m="exercises">Exercises</button>
         <button class="btn" data-m="help">How to play</button>
         <button class="btn" data-m="save">Save a copy of this world</button>
@@ -729,7 +834,9 @@ export function openMenu(ctx: GameContext): void {
   body.addEventListener('click', (e) => {
     const m = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m;
     if (m === 'resume') closeModal();
+    else if (m === 'map') openMap(ctx);
     else if (m === 'journal') openJournal(ctx);
+    else if (m === 'labels') openLabels(ctx);
     else if (m === 'exercises') openExercises(ctx);
     else if (m === 'help') openHelp();
     else if (m === 'save') openSaveCopy(ctx);
@@ -749,14 +856,19 @@ export function openHelp(): void {
       <div class="help">
         <section><h3>Moving</h3>
           <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys to walk, <kbd>Shift</kbd> to run, <kbd>Space</kbd> to jump. Drag with the mouse to look around, scroll to zoom. On a touch screen, drag on the left to walk and on the right to look.</p>
-          <p><kbd>E</kbd> to use whatever you are next to. <kbd>Tab</kbd> opens your Ora, <kbd>J</kbd> your journal, <kbd>Esc</kbd> this menu.</p></section>
+          <p><kbd>E</kbd> to use whatever you are next to. <kbd>Tab</kbd> opens your Ora, <kbd>M</kbd> the map, <kbd>J</kbd> your journal, <kbd>Esc</kbd> this menu.</p>
+          <p>Hop across the stepping stones, or take the rowboat from the jetty at Home: pick an island and it rows you there. Every island’s jetty rows you back. If you slip off a stone, you’re put back on the last one.</p></section>
         <section><h3>Ora</h3>
-          <p>Ora is your time and energy. You start with 10. Every island draws on it, so giving more to one means taking from another. Ora that isn’t given anywhere rests in the well at Home.</p>
-          <p>It grows slowly: by reflecting, marking milestones, finishing exercises and coming back after time away.</p></section>
+          <p>Ora is your time and energy. You start with ${STARTING_ORA}. Every island draws on it, so giving more to one means taking from another. It moves in half steps. Ora that isn’t given anywhere rests in the well at Home.</p>
+          <p>Every island costs ${ISLAND_UPKEEP} Ora just to keep going, so you can have many islands, but committing to all of them is hard.</p>
+          <p>Ora grows by reflecting, marking milestones, finishing exercises and coming back after time away, and more slowly the more you have.</p></section>
         <section><h3>Islands and qualities</h3>
-          <p>Raise an island for each part of your life and choose which qualities it feeds. The bar at the top shows your Ora split by quality: what your islands add up to.</p></section>
-        <section><h3>Building and letting go</h3>
-          <p>Each whole Ora on an island holds one build. Choose a form for its meaning, then name it for yours. If you move Ora away, the newest builds fall asleep until it comes back. When something has served its time, release it with gratitude and it is kept in your journal.</p></section>
+          <p>Raise an island for each part of your life and choose which qualities it feeds. The bar at the top shows your Ora split by quality: what your islands add up to. When an island has run its course, you can let it go.</p></section>
+        <section><h3>Building, labels and letting go</h3>
+          <p>Each whole Ora on an island holds one build. Choose a form for its meaning, then name it for yours. Add labels, your own words like “Italy” or “youth”, to trace themes across islands; they fly as small pennants and you can find them all under Labels or on the map.</p>
+          <p>If you move Ora away, the newest builds fall asleep until it comes back. When something has served its time, release it with gratitude and it is kept in your journal.</p></section>
+        <section><h3>How you look</h3>
+          <p>There is a wardrobe on Home. Change your clothes there whenever you like.</p></section>
       </div>`,
   });
 }
@@ -839,5 +951,17 @@ function openDelete(ctx: GameContext): void {
   $('[data-yes]', body).addEventListener('click', () => {
     closeModal();
     ctx.deleteWorld();
+  });
+}
+
+// ------------------------------------------------------------------ rowboat
+
+/** At Home's jetty: choose an island and the boat rows there. */
+export function openRowboat(ctx: GameContext, fromIslandId: string): void {
+  openMap(ctx, {
+    pick: (toId) => {
+      closeModal();
+      ctx.startRide(fromIslandId, toId);
+    },
   });
 }

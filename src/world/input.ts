@@ -9,7 +9,7 @@ export interface MoveInput {
   sprint: boolean;
 }
 
-type Action = 'interact' | 'ora' | 'journal' | 'menu';
+type Action = 'interact' | 'ora' | 'journal' | 'menu' | 'map';
 
 export class Input {
   enabled = true;
@@ -42,7 +42,13 @@ export class Input {
 
   private typing(e: Event): boolean {
     const t = e.target as HTMLElement | null;
-    return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    if (!t) return false;
+    if (t.tagName === 'INPUT') {
+      // Sliders, checkboxes and buttons take no text, so keys like Esc still work.
+      const type = (t as HTMLInputElement).type;
+      return !['range', 'checkbox', 'radio', 'button', 'submit', 'file'].includes(type);
+    }
+    return t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
   }
 
   private onKey(e: KeyboardEvent, down: boolean): void {
@@ -64,6 +70,7 @@ export class Input {
       if (e.repeat) return;
       if (e.code === 'KeyE' || e.code === 'Enter') this.fire('interact');
       if (e.code === 'KeyJ') this.fire('journal');
+      if (e.code === 'KeyM') this.fire('map');
       if (e.code === 'Space') {
         e.preventDefault();
         this.jumpQueued = true;

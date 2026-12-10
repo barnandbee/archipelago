@@ -2,9 +2,11 @@
 // Functions here change the world state in place and return what happened,
 // so the UI can tell the player.
 
+import { DEFAULT_APPEARANCE } from './appearance';
 import { HOME_RADIUS, nearestFreeSlot } from './layout';
 import { makeId } from './random';
 import type {
+  Appearance,
   Build,
   FormId,
   Island,
@@ -17,6 +19,19 @@ import type {
 export const STARTING_ORA = 10;
 export const HOME_BUILD_CAPACITY = 3;
 export const MAX_ISLAND_QUALITIES = 3;
+/** Ora is split in half steps, so the split stays a real decision rather than fine-tuning. */
+export const ORA_STEP = 0.5;
+/** What every island beyond Home costs just to keep going: the cost of switching between things. */
+export const ISLAND_UPKEEP = 0.5;
+/**
+ * Ora grows more slowly the more there is. Rewards are paid at `rate` while
+ * the total is below `upTo`.
+ */
+export const GROWTH_BANDS = [
+  { upTo: 12, rate: 1 },
+  { upTo: 15, rate: 0.5 },
+  { upTo: Infinity, rate: 0.2 },
+];
 
 export const REWARDS = {
   reflection: 0.2,
@@ -40,7 +55,12 @@ export function dayKey(ts: number): string {
 
 // ---------------------------------------------------------------- creation
 
-export function createWorld(characterName: string, customQualityName: string, now: number): WorldState {
+export function createWorld(
+  characterName: string,
+  customQualityName: string,
+  now: number,
+  appearance: Appearance = DEFAULT_APPEARANCE,
+): WorldState {
   const home: Island = {
     id: 'home',
     name: 'Home',
@@ -60,9 +80,12 @@ export function createWorld(characterName: string, customQualityName: string, no
     version: 1,
     characterName: characterName.trim().slice(0, 40) || 'Wanderer',
     customQualityName: customQualityName.trim().slice(0, 24) || 'Play',
+    appearance: { ...appearance },
     oraTotal: STARTING_ORA,
     islands: [home],
     released: [],
+    releasedIslands: [],
+    tags: [],
     reflections: [],
     oraLog: [{ at: now, amount: STARTING_ORA, kind: 'start', reason: 'The Ora you started with' }],
     exercises: [],
@@ -85,26 +108,53 @@ export function homeIsland(state: WorldState): Island {
 
 // ---------------------------------------------------------------- splitting Ora
 
+/** Round down to a whole number of Ora steps. */
+export function floorStep(n: number): number {
+  return Math.floor(n / ORA_STEP + 1e-6) * ORA_STEP;
+}
+
+export function snapStep(n: number): number {
+  return Math.round(n / ORA_STEP) * ORA_STEP;
+}
+
 export function allocatedOra(state: WorldState): number {
   return round2(state.islands.reduce((sum, i) => (i.home ? sum : sum + i.ora), 0));
 }
 
-/** Ora not given to any island. It rests at Home. */
+export function islandCount(state: WorldState): number {
+  return state.islands.filter((i) => !i.home).length;
+}
+
+/** Ora spent keeping the islands going, before any is given to them. */
+export function upkeepOra(state: WorldState): number {
+  return round2(islandCount(state) * ISLAND_UPKEEP);
+}
+
+/** Ora not given to any island and not spent on upkeep. It rests at Home. */
 export function freeOra(state: WorldState): number {
-  return Math.max(0, round2(state.oraTotal - allocatedOra(state)));
+  return Math.max(0, round2(state.oraTotal - upkeepOra(state) - allocatedOra(state)));
+}
+
+/** The most an island could hold right now: what it has plus whole steps of the free Ora. */
+export function maxIslandOra(state: WorldState, island: Island): number {
+  return floorStep(island.ora + freeOra(state));
 }
 
 /**
- * Set an island's Ora. It can only rise by as much free Ora as there is:
- * to give more, take it from somewhere else first. Returns the value set.
+ * Set an island's Ora, in half steps. It can only rise by as much free Ora as
+ * there is: to give more, take it from somewhere else first. Returns the value set.
  */
 export function setIslandOra(state: WorldState, islandId: string, value: number): number {
   const island = getIsland(state, islandId);
   if (island.home) return 0;
-  const max = round2(island.ora + freeOra(state));
-  const v = Math.min(max, Math.max(0, round2(value)));
-  island.ora = v;
-  return v;
+  const v = Math.min(maxIslandOra(state, island), Math.max(0, snapStep(value)));
+  island.ora = round2(v);
+  return island.ora;
+}
+
+/** A new island needs enough free Ora to cover its upkeep. */
+export function canRaiseIsland(state: WorldState): boolean {
+  return freeOra(state) + 1e-6 >= ISLAND_UPKEEP;
 }
 
 /** How many ordinary builds an island can hold awake. One per whole Ora. */
@@ -164,8 +214,35 @@ export function qualityValues(state: WorldState): Record<QualityId, number> {
 
 // ---------------------------------------------------------------- growing Ora
 
+/** How much a reward of `base` actually adds when the total is already `total`. */
+export function growthFor(total: number, base: number): number {
+  let left = base;
+  let t = total;
+  let added = 0;
+  for (const band of GROWTH_BANDS) {
+    if (left <= 1e-9) break;
+    if (t >= band.upTo) continue;
+    // Base reward needed to fill the rest of this band.
+    const room = (band.upTo - t) / band.rate;
+    const used = Math.min(left, room);
+    added += used * band.rate;
+    t += used * band.rate;
+    left -= used;
+  }
+  return round2(added);
+}
+
+/** The rate rewards are paid at for the current total, e.g. 0.5 for half. */
+export function growthRate(total: number): number {
+  return GROWTH_BANDS.find((b) => total < b.upTo)?.rate ?? GROWTH_BANDS[GROWTH_BANDS.length - 1].rate;
+}
+
+/**
+ * Add Ora. Everything except the starting Ora is slowed by the growth bands,
+ * so the total can't simply keep climbing. Returns what was actually added.
+ */
 export function grantOra(state: WorldState, amount: number, kind: OraEventKind, reason: string, now: number): number {
-  const a = round2(amount);
+  const a = kind === 'start' ? round2(amount) : growthFor(state.oraTotal, amount);
   if (a <= 0) return 0;
   state.oraTotal = round2(state.oraTotal + a);
   state.oraLog.push({ at: now, amount: a, kind, reason });
@@ -237,6 +314,9 @@ export function raiseIsland(
 ): Island {
   const name = validIslandName(input.name);
   const qualities = validQualities(input.qualities);
+  if (!canRaiseIsland(state)) {
+    throw new Error(`A new island needs ${ISLAND_UPKEEP} Ora free to keep it going. Move some Ora back to Home first.`);
+  }
   const from = getIsland(state, input.fromId);
   const slot = nearestFreeSlot(state.islands, from);
   if (!slot) throw new Error('There is no more room in the archipelago.');
@@ -269,7 +349,7 @@ export function updateIsland(state: WorldState, islandId: string, input: { name:
 export function placeBuild(
   state: WorldState,
   islandId: string,
-  input: { form: FormId; label: string; story: string; x: number; z: number; rot: number; milestone?: boolean },
+  input: { form: FormId; label: string; story: string; x: number; z: number; rot: number; milestone?: boolean; tags?: string[] },
   now: number,
 ): { build: Build; reward: number } {
   const island = getIsland(state, islandId);
@@ -288,6 +368,7 @@ export function placeBuild(
     rot: round2(input.rot),
     createdAt: now,
     milestone: input.milestone || undefined,
+    tags: (input.tags ?? []).filter((t, i, all) => all.indexOf(t) === i && state.tags.some((x) => x.id === t)).slice(0, 4),
   };
   island.builds.push(build);
   let reward = 0;
@@ -304,4 +385,36 @@ export function releaseBuild(state: WorldState, islandId: string, buildId: strin
   if (index < 0) return;
   const [build] = island.builds.splice(index, 1);
   state.released.push({ build, islandName: island.name, releasedAt: now, note: note.trim().slice(0, 1000) });
+}
+
+/**
+ * Let a whole island go. Its builds go to the driftwood, its Ora and upkeep
+ * return to Home, and islands raised from it are joined to its parent instead.
+ */
+export function releaseIsland(state: WorldState, islandId: string, note: string, now: number): void {
+  const island = getIsland(state, islandId);
+  if (island.home) return;
+  const cleanNote = note.trim().slice(0, 1000);
+  for (const build of island.builds) {
+    state.released.push({ build, islandName: island.name, releasedAt: now, note: cleanNote });
+  }
+  for (const other of state.islands) {
+    if (other.parentId === island.id) other.parentId = island.parentId ?? 'home';
+  }
+  state.islands = state.islands.filter((i) => i.id !== island.id);
+  state.releasedIslands.push({
+    id: island.id,
+    name: island.name,
+    qualities: [...island.qualities],
+    createdAt: island.createdAt,
+    releasedAt: now,
+    note: cleanNote,
+  });
+}
+
+/** The island's name, including islands that have been let go. */
+export function islandNameById(state: WorldState, id: string): string {
+  const live = state.islands.find((i) => i.id === id);
+  if (live) return live.home ? 'Home' : live.name;
+  return state.releasedIslands.find((i) => i.id === id)?.name ?? 'An island you let go';
 }

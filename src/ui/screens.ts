@@ -1,17 +1,21 @@
 // Screens outside play: first-time setup and the coach's exercise writer.
 
+import { DEFAULT_APPEARANCE } from '../core/appearance';
 import { FORMS } from '../core/forms';
 import { decodePack, encodePack, MAX_STEPS, SAMPLE_PACK, STEP_TYPES } from '../core/packs';
 import { QUALITIES } from '../core/qualities';
 import { STARTING_ORA } from '../core/rules';
-import type { ExercisePack, ExerciseStep, FormId, StepType } from '../core/types';
+import type { Appearance, ExercisePack, ExerciseStep, FormId, StepType } from '../core/types';
 import { $, $$, closeModal, copyText, esc, openModal, setModalTitle, toast } from './dom';
+import { mountAppearanceEditor } from './wardrobe';
 
-export function openOnboarding(onDone: (name: string, custom: string) => void, onCancel: () => void): void {
+export function openOnboarding(onDone: (name: string, custom: string, appearance: Appearance) => void, onCancel: () => void): void {
   let name = '';
   let custom = '';
+  let look: Appearance = { ...DEFAULT_APPEARANCE };
   let step = 0;
-  const body = openModal({ title: 'A new world', html: '', onClose: () => step < 3 && onCancel() });
+  const LAST = 3;
+  const body = openModal({ title: 'A new world', html: '', wide: true, onClose: () => step <= LAST && onCancel() });
 
   const render = () => {
     if (step === 0) {
@@ -22,6 +26,13 @@ export function openOnboarding(onDone: (name: string, custom: string) => void, o
           <input data-in maxlength="40" value="${esc(name)}" placeholder="Your name, a nickname, or someone new" autofocus></label>
         <div class="row end"><button class="btn primary" data-next>Next</button></div>`;
     } else if (step === 1) {
+      setModalTitle(`How ${name} looks`);
+      body.innerHTML = `
+        <p class="lede">Keep it simple. You can change this any time at the wardrobe on Home.</p>
+        <div data-editor></div>
+        <div class="row end"><button class="btn" data-back>Back</button><button class="btn primary" data-next>Next</button></div>`;
+      mountAppearanceEditor($('[data-editor]', body), look, (a) => (look = a));
+    } else if (step === 2) {
       setModalTitle('What matters');
       body.innerHTML = `
         <p class="lede">Five qualities are already here. Your islands will feed them.</p>
@@ -60,14 +71,14 @@ export function openOnboarding(onDone: (name: string, custom: string) => void, o
       name = input?.value.trim() ?? '';
       if (!name) return toast('Give them a name, even a placeholder.', 'warn');
     }
-    if (step === 1) {
+    if (step === 2) {
       custom = input?.value.trim() ?? '';
       if (!custom) return toast('Name a quality. You can pick something simple like Play.', 'warn');
     }
-    if (step === 2) {
-      step = 3;
+    if (step === LAST) {
+      step = LAST + 1;
       closeModal();
-      onDone(name, custom);
+      onDone(name, custom, look);
       return;
     }
     step += 1;

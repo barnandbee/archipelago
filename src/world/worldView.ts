@@ -1,21 +1,25 @@
 import * as THREE from 'three';
 import { formDef } from '../core/forms';
 import { freeOra, getIsland, islandVitality } from '../core/rules';
-import { islandHeight, plateauRadius, stonesBetween, type Stone } from '../core/terrain';
+import { islandHeight, jettyTip, plateauRadius, stonesBetween, type Stone } from '../core/terrain';
 import type { WorldState } from '../core/types';
 import { IslandView, type Collider } from './islandView';
 import { mat, PALETTE } from './palette';
 
 export interface Ground {
   height: number;
-  kind: 'island' | 'stone';
+  kind: 'island' | 'stone' | 'jetty';
   islandId: string | null;
+  /** For stones: the stone itself, so the player can be put back on it after a fall. */
+  stone?: Stone;
 }
 
 export type Interactable =
   | { kind: 'beacon'; islandId: string; x: number; z: number; range: number; label: string }
   | { kind: 'build'; islandId: string; buildId: string; x: number; z: number; range: number; label: string }
-  | { kind: 'bottle'; x: number; z: number; range: number; label: string };
+  | { kind: 'bottle'; x: number; z: number; range: number; label: string }
+  | { kind: 'jetty'; islandId: string; x: number; z: number; range: number; label: string }
+  | { kind: 'wardrobe'; x: number; z: number; range: number; label: string };
 
 interface StoneSet {
   key: string;
@@ -56,7 +60,7 @@ export class WorldView {
         this.group.add(view.group);
       }
       const sub = island.home ? `${free.toFixed(1)} Ora resting here` : `${island.ora.toFixed(1)} Ora`;
-      view.sync(island, islandVitality(state, island), sub, free);
+      view.sync(island, islandVitality(state, island), sub, free, state.tags);
     }
     for (const [id, view] of this.islands) {
       if (!seen.has(id)) {
@@ -110,6 +114,8 @@ export class WorldView {
       const dx = x - isl.x;
       const dz = z - isl.z;
       if (dx * dx + dz * dz > (isl.radius * 1.5) ** 2) continue;
+      const jh = view.jettyHeightAt(x, z);
+      if (jh !== null && (!best || jh > best.height)) best = { height: jh, kind: 'jetty', islandId: isl.id };
       const h = islandHeight(isl, x, z);
       if (h === null) continue;
       const height = h + view.riseOffset;
@@ -122,11 +128,32 @@ export class WorldView {
         const dz = z - s.z;
         if (dx * dx + dz * dz <= s.radius * s.radius) {
           const height = s.top + rise;
-          if (!best || height > best.height) best = { height, kind: 'stone', islandId: null };
+          if (!best || height > best.height) best = { height, kind: 'stone', islandId: null, stone: s };
         }
       }
     }
     return best;
+  }
+
+  /** The stone whose centre is nearest a point, within a distance. Used to steer jumps a little. */
+  nearestStone(x: number, z: number, within: number): Stone | null {
+    let best: Stone | null = null;
+    let bestD = within;
+    for (const set of this.stoneSets.values()) {
+      for (const s of set.stones) {
+        const d = Math.hypot(x - s.x, z - s.z);
+        if (d < bestD) {
+          best = s;
+          bestD = d;
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Show or hide the rowboat moored at an island's jetty. */
+  setBoatVisible(islandId: string, visible: boolean): void {
+    this.islands.get(islandId)?.setBoatVisible(visible);
   }
 
   colliders(): Collider[] {
@@ -170,6 +197,22 @@ export class WorldView {
     if (this.bottleVisible) {
       items.push({ kind: 'bottle', x: this.bottle.position.x, z: this.bottle.position.z, range: 2.2, label: 'Open the message in a bottle' });
     }
+    for (const island of state.islands) {
+      const tip = jettyTip(island);
+      if (island.home && state.islands.length < 2) continue;
+      items.push({
+        kind: 'jetty',
+        islandId: island.id,
+        x: tip.x,
+        z: tip.z,
+        range: 2.0,
+        label: island.home ? 'Take the rowboat' : 'Row back to Home',
+      });
+    }
+    const home = state.islands.find((i) => i.home);
+    const homeView = home ? this.islands.get(home.id) : undefined;
+    const w = homeView?.wardrobePosition();
+    if (home && w) items.push({ kind: 'wardrobe', x: home.x + w.x, z: home.z + w.z, range: 2.0, label: 'Change how you look' });
     this.interactCache = items;
   }
 

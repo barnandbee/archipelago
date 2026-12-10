@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { DEFAULT_APPEARANCE } from '../core/appearance';
+import type { Appearance } from '../core/types';
+import { makeAvatar } from './avatar';
 import type { MoveInput } from './input';
-import { mat } from './palette';
 import type { WorldView } from './worldView';
 
 const WALK = 6.2;
@@ -31,36 +33,41 @@ export class Player {
   private respawnTimer = 0;
   private body = new THREE.Group();
 
-  constructor() {
-    const cloak = new THREE.Mesh(new THREE.ConeGeometry(0.44, 1.05, 7), mat('#d9714e'));
-    cloak.position.y = 0.52;
-    const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.47, 0.1, 7), mat('#b95a3d'));
-    hem.position.y = 0.05;
-    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.27, 1), mat('#f1cfa8'));
-    head.position.y = 1.18;
-    const hair = new THREE.Mesh(new THREE.IcosahedronGeometry(0.285, 1), mat('#5a3d2b'));
-    hair.position.set(0, 1.25, -0.05);
-    hair.scale.set(1, 0.85, 0.95);
-    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.08, 5, 9), mat('#3f8f8a'));
-    scarf.rotation.x = Math.PI / 2;
-    scarf.position.y = 0.95;
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.38, 0.05), mat('#3f8f8a'));
-    tail.position.set(0.12, 0.78, -0.24);
-    tail.rotation.z = 0.2;
-    const eyeGeo = new THREE.SphereGeometry(0.035, 6, 4);
-    const eyeMat = mat('#2a2522');
-    const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeL.position.set(-0.09, 1.2, 0.24);
-    const eyeR = eyeL.clone();
-    eyeR.position.x = 0.09;
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 0.2), mat('#c99a4b'));
-    pack.position.set(0, 0.72, -0.3);
-    const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.08), mat('#ffd27a', { emissive: 1 }));
-    lantern.position.set(0.22, 0.62, -0.38);
-    for (const m of [cloak, hem, head, hair, scarf, tail, pack]) m.castShadow = true;
-    this.body.add(cloak, hem, head, hair, scarf, tail, eyeL, eyeR, pack, lantern);
+  private legs: THREE.Object3D[] = [];
+  private arms: THREE.Object3D[] = [];
+  /** Sitting in the rowboat: no walking, legs forward. */
+  seated = false;
+
+  constructor(appearance: Appearance = DEFAULT_APPEARANCE) {
     this.mesh.add(this.body);
+    this.setAppearance(appearance);
+  }
+
+  /** Rebuild the figure, e.g. after a visit to the wardrobe. */
+  setAppearance(a: Appearance): void {
+    this.body.clear();
+    const avatar = makeAvatar(a);
+    this.body.add(avatar.group);
+    this.legs = avatar.legs;
+    this.arms = avatar.arms;
     this.syncMesh();
+  }
+
+  /** Sit in the boat at a point, facing a direction. */
+  sit(x: number, y: number, z: number, facing: number): void {
+    this.seated = true;
+    this.position.set(x, y, z);
+    this.velocity.set(0, 0, 0);
+    this.facing = facing;
+    this.onGround = true;
+    this.syncMesh();
+  }
+
+  /** Step out of the boat onto solid ground. */
+  stand(x: number, z: number, facing: number, world: WorldView): void {
+    this.seated = false;
+    this.facing = facing;
+    this.teleport(x, z, world);
   }
 
   get respawning(): boolean {
@@ -82,6 +89,11 @@ export class Player {
     if (this.respawnTimer > 0) {
       this.respawnTimer -= dt;
       if (this.respawnTimer <= 0) {
+        // If the last safe spot has gone (an island was let go), wash up at Home.
+        if (!world.groundAt(this.lastSafe.x, this.lastSafe.z)) {
+          const g = world.groundAt(0, 4.6);
+          this.lastSafe.set(0, (g?.height ?? 1.2) + 0.05, 4.6);
+        }
         this.position.copy(this.lastSafe);
         this.velocity.set(0, 0, 0);
       }
@@ -126,6 +138,10 @@ export class Player {
     this.velocity.y -= GRAVITY * dt;
     if (!input.jump && this.velocity.y > 2) this.velocity.y -= GRAVITY * 1.2 * dt;
 
+    // In the air near stepping stones, steer gently towards the stone ahead so
+    // hops land on it more often than not. It only bends the path, never adds speed.
+    if (!this.onGround) this.assistJump(dt, world);
+
     // Horizontal move: blocked by ledges taller than a step, then pushed out of colliders.
     const nx = this.position.x + this.velocity.x * dt;
     const nz = this.position.z + this.velocity.z * dt;
@@ -165,9 +181,13 @@ export class Player {
       } else {
         this.onGround = false;
       }
-      if (this.onGround && ground.kind === 'island') {
+      if (this.onGround && (ground.kind === 'island' || ground.kind === 'jetty')) {
         this.islandId = ground.islandId;
         if (ground.height > 0.8) this.lastSafe.copy(this.position);
+      }
+      // After a fall from the stones, you come back on the last stone you stood on.
+      if (this.onGround && ground.kind === 'stone' && ground.stone) {
+        this.lastSafe.set(ground.stone.x, ground.height + 0.05, ground.stone.z);
       }
     } else {
       this.onGround = false;
@@ -187,6 +207,34 @@ export class Player {
     return events;
   }
 
+  private assistJump(dt: number, world: WorldView): void {
+    const vx = this.velocity.x;
+    const vz = this.velocity.z;
+    const speed = Math.hypot(vx, vz);
+    const lookX = this.position.x + vx * 0.3;
+    const lookZ = this.position.z + vz * 0.3;
+    const stone = world.nearestStone(lookX, lookZ, 2.0);
+    if (!stone || stone.top > this.position.y + 0.3) return;
+    const dx = stone.x - this.position.x;
+    const dz = stone.z - this.position.z;
+    const d = Math.hypot(dx, dz);
+    if (d < stone.radius * 0.4) return;
+    if (speed > 1.5) {
+      // Only steer towards stones roughly ahead.
+      if ((dx * vx + dz * vz) / (d * speed) < 0.35) return;
+      const cur = Math.atan2(vz, vx);
+      const want = Math.atan2(dz, dx);
+      const diff = Math.atan2(Math.sin(want - cur), Math.cos(want - cur));
+      const turn = Math.max(-2.8 * dt, Math.min(2.8 * dt, diff));
+      this.velocity.x = Math.cos(cur + turn) * speed;
+      this.velocity.z = Math.sin(cur + turn) * speed;
+    } else if (d < stone.radius + 0.9) {
+      // Dropping almost straight down beside a stone: drift onto it.
+      this.velocity.x += (dx / d) * 4 * dt;
+      this.velocity.z += (dz / d) * 4 * dt;
+    }
+  }
+
   private canStand(x: number, z: number, world: WorldView): boolean {
     const g = world.groundAt(x, z);
     if (!g) return true;
@@ -196,11 +244,30 @@ export class Player {
   private syncMesh(): void {
     this.mesh.position.copy(this.position);
     this.mesh.rotation.y = this.facing;
+    if (this.seated) {
+      this.body.position.y = -0.22;
+      this.body.rotation.z = 0;
+      this.body.scale.set(1, 1, 1);
+      for (const leg of this.legs) leg.rotation.x = -1.35;
+      this.arms.forEach((arm, i) => (arm.rotation.x = -0.9 + Math.sin(this.walkPhase + i * Math.PI) * 0.1));
+      this.mesh.visible = true;
+      return;
+    }
     const bob = this.onGround ? Math.abs(Math.sin(this.walkPhase)) * 0.07 : 0;
     this.body.position.y = bob;
     this.body.rotation.z = this.onGround ? Math.sin(this.walkPhase) * 0.05 : 0;
     const s = this.squash;
     this.body.scale.set(1 + s * 0.6, 1 - s, 1 + s * 0.6);
+    const moving = Math.min(1, Math.hypot(this.velocity.x, this.velocity.z) / WALK);
+    const swing = this.onGround ? Math.sin(this.walkPhase) * 0.7 * moving : 0;
+    this.legs.forEach((leg, i) => (leg.rotation.x = this.onGround ? (i ? swing : -swing) : -0.45 + i * 0.3));
+    this.arms.forEach((arm, i) => (arm.rotation.x = this.onGround ? (i ? -swing : swing) * 0.8 : -0.6));
     this.mesh.visible = this.respawnTimer <= 0 || Math.floor(this.respawnTimer * 10) % 2 === 0;
+  }
+
+  /** Rowing animation while seated. */
+  row(dt: number, strength: number): void {
+    this.walkPhase += dt * 4.2 * strength;
+    this.syncMesh();
   }
 }

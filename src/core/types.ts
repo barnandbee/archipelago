@@ -30,6 +30,28 @@ export interface Build {
   createdAt: number;
   /** Milestones are standing stones. They never go dormant and take no build space. */
   milestone?: boolean;
+  /** Ids of the player's labels on this build (shown as "labels" in the game). */
+  tags: string[];
+}
+
+/** A label the player made up, such as "Italy" or "youth", that can go on builds anywhere. */
+export interface Tag {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export type HairStyle = 'short' | 'bob' | 'bun' | 'curly' | 'shaved';
+export type OutfitStyle = 'cloak' | 'jacket' | 'overalls' | 'jumper';
+export type Accessory = 'none' | 'scarf' | 'hat' | 'glasses' | 'pack';
+
+export interface Appearance {
+  skin: string;
+  hair: HairStyle;
+  hairColor: string;
+  outfit: OutfitStyle;
+  outfitColor: string;
+  accessory: Accessory;
 }
 
 export interface Island {
@@ -66,6 +88,16 @@ export interface Reflection {
 export interface Released {
   build: Build;
   islandName: string;
+  releasedAt: number;
+  note: string;
+}
+
+/** An island the player let go. Its builds go to the driftwood; this keeps its name for the journal. */
+export interface ReleasedIsland {
+  id: string;
+  name: string;
+  qualities: QualityId[];
+  createdAt: number;
   releasedAt: number;
   note: string;
 }
@@ -110,9 +142,12 @@ export interface WorldState {
   version: 1;
   characterName: string;
   customQualityName: string;
+  appearance: Appearance;
   oraTotal: number;
   islands: Island[];
   released: Released[];
+  releasedIslands: ReleasedIsland[];
+  tags: Tag[];
   reflections: Reflection[];
   oraLog: OraEvent[];
   exercises: ExerciseProgress[];

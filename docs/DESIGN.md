@@ -2,7 +2,7 @@
 
 Archipelago is a cosy low-poly 3D game. The player builds a world of islands around a character who stands for them: their career, what they want, what they like, what has meaning. The world grows slowly over time. The central limit is **Ora**, a single supply of time and energy that everything draws on.
 
-This document records the decisions from the first interview, the rules as built in the first playable version, and the questions still open.
+This document records the decisions from the first interview and the first round of feedback, the rules as built now, and the questions still open.
 
 ## Decisions from the first interview
 
@@ -25,6 +25,20 @@ This document records the decisions from the first interview, the rules as built
 | Ora granularity | A smooth amount (shown to one decimal). |
 | Platform | Browser, Three.js. |
 
+## Decisions from the first round of feedback
+
+| Feedback | Decision |
+| --- | --- |
+| Islands look the same | Each island gets its own look from a random seed: grass colour, outline, hills, tree mix and colours. The player does not choose it. |
+| A view of the whole world | A bird's-eye map in the menu (and on M), with Home in the middle. |
+| Stepping stones are hard on a phone | Bigger, flatter stones set closer together. Jumps are steered toward the next stone. A fall puts you back on the stone you fell from. |
+| A boat from Home | A jetty at Home with a rowboat: pick an island from a list or the map and it rows you there. Each island has a small jetty that rows you back to Home. The Boat build stays and looks different from the rowboat. |
+| Labels across islands | Labels (for example "Italy", "youth", "angry") on builds, usable on any island. Tagged builds show a small pennant, one flag colour per label. A Labels panel shows where each one is used and can show them on the map. |
+| Ora is too easy to spread | Slider steps of 0.5. Every island beyond Home costs 0.5 Ora upkeep. Growth slows above 12 Ora and slows more above 15. |
+| The qualities | Kept for now. They will later come from career theory. |
+| The character | A simple, slightly androgynous person. Chosen at the start, changed at any time from a wardrobe on Home. A few clothes, not much choice. No animals for now. |
+| Coach mode | Unchanged for now. |
+
 ## How it works now
 
 ### Ora
@@ -32,13 +46,23 @@ This document records the decisions from the first interview, the rules as built
 - A new world starts with **10 Ora**.
 - Ora is either given to an island or **free**. Free Ora rests in the well at Home, shown as floating orbs (one per whole Ora).
 - An island can only gain Ora that is free. To give one island more, the player first takes it from another. This is the scarcity at the centre of the game.
-- The HUD's top bar is the "health bar": the total Ora, split into the colours of the qualities it currently feeds, with free Ora as a striped segment.
+- Ora moves in steps of **0.5**.
+- **Upkeep**: every island beyond Home costs **0.5 Ora** just to keep it going. Upkeep comes out of the total before anything else, so five islands cost 2.5 Ora before any of them has Ora of its own. Raising an island needs 0.5 free for its upkeep.
+- The HUD's top bar is the "health bar": the total Ora, split into the colours of the qualities it currently feeds, then upkeep (grey hatching), then free Ora (gold stripes).
 
 ### Islands
 
 - Home is always there. It holds free Ora and up to 3 builds of its own.
 - The player raises new islands from any beacon. Each needs a name and 1 to 3 qualities. It rises at the nearest free spot in rings around Home, and stepping stones lead to it from the island it was raised from.
-- An island's look follows its Ora: grass and trees turn from dusty olive to green, flowers in its quality colours appear, and its beacon crystal glows brighter.
+- Each island has its own look, drawn from a seed: outline and hills, grass and sand colours, and a mix of tree kinds (pine, round, birch, cypress, autumn, blossom). Home always looks the same.
+- An island's look also follows its Ora: grass and trees turn from dusty olive to green, flowers in its quality colours appear, and its beacon crystal glows brighter.
+- **Letting go of an island** (from its details) removes it. Its Ora returns to Home, its builds go to Driftwood with an optional note, and the journal remembers its name. Islands raised from it are then reached from the island before it.
+
+### Getting around
+
+- **Stepping stones** link each island to the one it was raised from. They are wide, nearly level and about 3.3 apart. A jump near a stone is steered toward it (it is not made longer). Falling in puts you back on the last stone or shore you stood on.
+- **Jetties and the rowboat**: Home has a jetty with a rowboat moored at it. Once there is a second island, using the jetty's end opens a list and the map; pick an island and the boat rows you to that island's jetty, going around any islands in the way. Each island's jetty rows you back to Home.
+- **The map** (Menu → Map, the Map button, or M) shows the archipelago from above with Home in the middle: shorelines, stepping stones, jetties, builds as dots, island names and Ora, and where you are. Drag to pan, pinch or scroll to zoom, tap an island for details.
 
 ### Qualities
 
@@ -48,14 +72,17 @@ This document records the decisions from the first interview, the rules as built
 ### Builds
 
 - Twelve forms, each with a suggested meaning: Lighthouse (direction), Sapling (growth), Hearth (belonging), Workshop (craft), Tower (ambition), Bench (rest), Garden (care), Telescope (curiosity), Windmill (steady effort), Arch (threshold), Boat (adventure), Bell (voice).
-- Every build carries the player's own label and an optional story. The player chooses where it stands by walking there with a preview.
+- Every build carries the player's own name for it and an optional story. The player chooses where it stands by walking there with a preview.
+- **Labels** can be added to any build, up to 4 each, and the same label can be used on any island (for example "Italy", "youth", "angry"). Each label has a colour, and a tagged build shows a small pennant with one flag per label. Menu → Labels lists every label with the builds that use it, and lets the player rename, recolour or remove it, or show it on the map. (In the code, labels are called tags.)
 - **Each whole Ora on an island holds one build awake.** Builds stay awake in the order they were made. When Ora leaves, the newest ones go dormant: grey and still. Nothing is lost, and giving the Ora back wakes them.
 - **Milestones** are standing stones for things that happened. They never go dormant and take no build space.
 - **Release with gratitude** takes a build off its island and keeps it, with an optional note, in the Driftwood section of the journal.
 
 ### How Ora grows
 
-| Source | Amount | Limit |
+Growth is full up to a total of **12 Ora**, half between 12 and 15, and a fifth above 15. The amounts below are the full amounts; the game shows what a reward is worth at the current total.
+
+| Source | Full amount | Limit |
 | --- | --- | --- |
 | Reflection (answer a question at any beacon) | +0.2 | First 3 each day. Later reflections are still kept. |
 | Milestone | +0.5 | First 2 each day. |
@@ -70,31 +97,37 @@ This document records the decisions from the first interview, the rules as built
 - In the player's world it washes up as a message in a bottle on Home's shore. Steps show in the corner and complete when the player does the matching action. The answers are kept in the journal.
 - A built-in sample, "Where the light points", lets anyone try the mode.
 
+### The character
+
+- A simple person with a few choices: 6 skin tones, 5 hairstyles (Short, Bob, Bun, Curls, Close crop), 6 hair colours, 4 outfits (Cloak, Jacket, Overalls, Jumper), 8 outfit colours, and one extra (Scarf, Hat, Glasses, Backpack or nothing).
+- Chosen during setup. The wardrobe on Home changes it at any time.
+
 ### Saving and privacy
 
 - The world saves automatically in the browser (`localStorage`). Nothing leaves the device.
 - Menu → Save a copy gives the whole world as text (Copy or Download). Load a saved world restores it on any device.
 - If the browser blocks storage, the game says so and asks the player to save a copy.
+- Older saves load with the new rules: island Ora is rounded down to half steps, and if upkeep pushes the total over, the fullest islands give back 0.5 at a time.
 
 ### Controls
 
-WASD or arrows to walk, Shift to run, Space to jump, mouse drag to look, scroll to zoom, E to use, Tab for Ora, J for the journal, Esc for the menu. On touch screens: drag on the left to walk, drag on the right to look, plus Use and Jump buttons.
+WASD or arrows to walk, Shift to run, Space to jump, mouse drag to look, scroll to zoom, E to use, Tab for Ora, M for the map, J for the journal, Esc for the menu. On touch screens: drag on the left to walk, drag on the right to look, plus Use and Jump buttons.
 
 ## Open questions for the next interview
 
-1. **The five fixed qualities.** Are Craft, Connection, Curiosity, Vitality and Purpose the right set? Should the custom one be renameable later?
-2. **The numbers.** Does 10 starting Ora and +0.2 per reflection feel right, or should growth be slower still? Should there be a ceiling?
+1. **The qualities from career theory.** Which theory, and does each island still feed 1 to 3 of them? Should the custom one be renameable later?
+2. **The numbers.** Do 0.5 upkeep and the 12 / 15 growth bands make spreading out hard enough without making it a chore?
 3. **Home.** Should Home feed a quality of its own (rest, self), so keeping Ora free has a visible benefit?
 4. **Builds and Ora.** Is "one awake build per whole Ora" the right link, or should different forms cost different amounts?
 5. **The coach seeing the world.** Should a player be able to share a read-only view of their archipelago (or an exercise's answers) with their coach? That needs accounts or a share code.
 6. **Time.** Should there be seasons or an annual review, where the player looks back at how their Ora moved?
 7. **Traversal.** Is there anything to find while moving between islands (shells, driftwood, prompts), or should travel stay quiet?
-8. **The character.** How much should the player customise how they look?
+8. **Labels.** Should labels feed anything (a quality, a journal view over time), or stay a way of seeing connections?
 9. **Sound.** Music and ambient sea sounds are not in yet.
 
 ## Code map
 
-- `src/core/`: rules with no rendering. `rules.ts` (Ora, islands, builds, growth), `packs.ts` (exercise codes and progress), `terrain.ts` and `layout.ts` (island shapes, slots, stepping stones), `save.ts` (load, save, import with repair), `forms.ts`, `qualities.ts`, `prompts.ts`.
-- `src/world/`: the Three.js scene. `islandView.ts` draws one island and reacts to its Ora, `worldView.ts` owns everything and answers ground and collision queries, `builds.ts` makes each form, `player.ts` is the character controller, `followCamera.ts`, `water.ts`, `scene.ts`, `input.ts`.
-- `src/ui/`: HUD, panels, title-screen flows and the coach editor, in plain DOM.
-- `tests/`: Vitest tests for the rules, exercise codes, layout and stepping-stone spacing.
+- `src/core/`: rules with no rendering. `rules.ts` (Ora, upkeep, islands, builds, growth), `tags.ts` (labels), `appearance.ts` (character options), `look.ts` (seeded island looks), `route.ts` (rowboat routes), `packs.ts` (exercise codes and progress), `terrain.ts` and `layout.ts` (island shapes, slots, stepping stones, jetties), `save.ts` (load, save, import with repair), `forms.ts`, `qualities.ts`, `prompts.ts`.
+- `src/world/`: the Three.js scene. `islandView.ts` draws one island and reacts to its Ora, `worldView.ts` owns everything and answers ground and collision queries, `builds.ts` makes each form, `avatar.ts` makes the character, `rowboat.ts` makes the rowboat and runs a ride, `player.ts` is the character controller, `followCamera.ts`, `water.ts`, `scene.ts`, `input.ts`.
+- `src/ui/`: HUD, panels, the map, labels, wardrobe, title-screen flows and the coach editor, in plain DOM.
+- `tests/`: Vitest tests for the rules, labels, saves, exercise codes, layout, stepping stones, jetties and boat routes.

@@ -23,8 +23,8 @@ Every push to `main` builds the game, runs the tests and publishes `dist/` to Gi
 ## Play
 
 - **Walk** WASD or arrow keys, **run** Shift, **jump** Space, **look** drag with the mouse, **zoom** scroll.
-- **Use** E: tend an island at its beacon, read a build, open a message in a bottle.
-- **Ora** Tab, **journal** J, **menu** Esc.
+- **Use** E: tend an island at its beacon, read a build, take the rowboat from a jetty, change your look at the wardrobe on Home, open a message in a bottle.
+- **Ora** Tab, **map** M, **journal** J, **menu** Esc.
 - On a touch screen, drag on the left to walk, drag on the right to look, and use the on-screen buttons.
 
 Worlds save in the browser. Use Menu → Save a copy to move one to another device.

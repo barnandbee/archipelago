@@ -1,8 +1,9 @@
 import { activeProgress, currentStep } from '../core/packs';
-import { FREE_COLOR, QUALITIES, qualityName } from '../core/qualities';
+import { QUALITIES, qualityName } from '../core/qualities';
 import { freeOra, qualityValues } from '../core/rules';
 import type { StepType, WorldState } from '../core/types';
 import { $, esc, formatOra } from './dom';
+import { oraBarSegments } from './panels';
 
 const STEP_HINT: Record<StepType, string> = {
   reflect: 'Reflect at any beacon',
@@ -14,6 +15,7 @@ const STEP_HINT: Record<StepType, string> = {
 
 export interface HudHandlers {
   ora(): void;
+  map(): void;
   journal(): void;
   menu(): void;
   doStep(): void;
@@ -51,15 +53,7 @@ export class Hud {
     const values = qualityValues(state);
 
     // The one bar everything is split from.
-    const parts = QUALITIES.map((q) => ({ name: qualityName(q.id, state), color: q.color, value: values[q.id], free: false }))
-      .filter((p) => p.value > 0.001)
-      .concat(free > 0.001 ? [{ name: 'Free, resting at Home', color: FREE_COLOR, value: free, free: true }] : []);
-    this.segs.innerHTML = parts
-      .map(
-        (p) =>
-          `<span class="${p.free ? 'free' : ''}" style="width:${((p.value / total) * 100).toFixed(2)}%;${p.free ? '' : `background:${p.color}`}" title="${esc(p.name)}: ${formatOra(p.value)}"></span>`,
-      )
-      .join('');
+    this.segs.innerHTML = oraBarSegments(state);
     this.oraText.innerHTML = `<b>Ora ${formatOra(total)}</b><span>${formatOra(free)} free</span>`;
 
     const max = Math.max(1, ...QUALITIES.map((q) => values[q.id]));

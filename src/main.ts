@@ -3,9 +3,10 @@ import './ui/styles.css';
 import { createDemoWorld } from './core/demo';
 import { formDef } from './core/forms';
 import { advanceExercise, decodePack, receivePack, type AdvanceResult } from './core/packs';
-import { applyReturnTide, createWorld, getIsland, placeBuild } from './core/rules';
+import { planRoute } from './core/route';
+import { applyReturnTide, createWorld, getIsland, homeIsland, placeBuild } from './core/rules';
 import { clearWorld, loadWorld, saveWorld, storageAvailable } from './core/save';
-import { islandHeight, onPlateau } from './core/terrain';
+import { islandHeight, jettyOf, jettyTip, mooringOf, onPlateau, wardrobeSpot } from './core/terrain';
 import type { ExercisePack, WorldState } from './core/types';
 import type { GameContext, PlacementRequest } from './ui/context';
 import { $, closeModal, esc, isModalLocked, isModalOpen, onModalChange, openModal, toast } from './ui/dom';
@@ -20,13 +21,17 @@ import {
   openLoad,
   openMenu,
   openOraPanel,
+  openRowboat,
   setAside,
 } from './ui/panels';
+import { openMap } from './ui/map';
 import { openCoachAuthor, openOnboarding } from './ui/screens';
+import { openWardrobe } from './ui/wardrobe';
 import { makeBuildMesh } from './world/builds';
 import { FollowCamera } from './world/followCamera';
 import { Input } from './world/input';
 import { Player } from './world/player';
+import { BoatRide, headingToYaw, makeRowboat } from './world/rowboat';
 import { animateClouds, createStage, SUN_DIR } from './world/scene';
 import { createWater } from './world/water';
 import { WorldView, type Interactable } from './world/worldView';
@@ -48,7 +53,12 @@ let mode: 'title' | 'play' = 'title';
 let state: WorldState = createDemoWorld();
 let pendingPack: ExercisePack | null = readPackFromUrl();
 let placement: { req: PlacementRequest; ghost: THREE.Group; valid: boolean; x: number; z: number; rot: number } | null = null;
+let ride: BoatRide | null = null;
 let saveTimer = 0;
+const rideBoat = makeRowboat();
+rideBoat.group.visible = false;
+stage.scene.add(rideBoat.group);
+const UP = new THREE.Vector3(0, 1, 0);
 
 const ghostOk = new THREE.MeshStandardMaterial({ color: '#8ff0b0', emissive: '#3fbf6f', emissiveIntensity: 0.35, transparent: true, opacity: 0.72, flatShading: true });
 const ghostBad = new THREE.MeshStandardMaterial({ color: '#ff9c8a', emissive: '#d9493a', emissiveIntensity: 0.35, transparent: true, opacity: 0.72, flatShading: true });
@@ -56,6 +66,7 @@ const footprintMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent
 
 const hud = new Hud({
   ora: () => mode === 'play' && !isModalOpen() && openOraPanel(ctx),
+  map: () => mode === 'play' && !isModalOpen() && openMap(ctx),
   journal: () => mode === 'play' && !isModalOpen() && openJournal(ctx),
   menu: () => mode === 'play' && !isModalOpen() && openMenu(ctx),
   doStep: () => doCurrentStep(ctx),
@@ -100,6 +111,20 @@ const ctx: GameContext = {
   },
   currentIslandId: () => player.islandId ?? 'home',
   startPlacement,
+  playerPosition: () => ({ x: player.position.x, z: player.position.z, facing: player.facing }),
+  returnHome() {
+    endRide(false);
+    player.facing = Math.PI;
+    player.teleport(0, 4.6, worldView);
+    player.islandId = 'home';
+    follow.yaw = 0;
+  },
+  startRide,
+  setAppearance(appearance) {
+    state.appearance = { ...appearance };
+    player.setAppearance(state.appearance);
+    saveSoon();
+  },
   exerciseResult(r: AdvanceResult) {
     if (r.completed) toast(`Exercise finished: “${r.title}”${r.reward ? ` · +${r.reward} Ora` : ''}`, 'ora');
     else if (r.advanced) toast('Step done. The next one is in the corner.');
@@ -124,6 +149,7 @@ const ctx: GameContext = {
 // ------------------------------------------------------------------ world loading
 
 function setWorld(next: WorldState): void {
+  endRide(false);
   stage.scene.remove(worldView.group);
   worldView = new WorldView();
   stage.scene.add(worldView.group);
@@ -159,6 +185,8 @@ function startPlay(next: WorldState, isNew: boolean): void {
   $('#title').hidden = true;
   closeModal();
   setWorld(state);
+  player.setAppearance(state.appearance);
+  player.seated = false;
   player.mesh.visible = true;
   player.facing = Math.PI;
   player.teleport(0, 4.6, worldView);
@@ -187,7 +215,7 @@ function startPlay(next: WorldState, isNew: boolean): void {
 
 function beginNewWorld(): void {
   openOnboarding(
-    (name, custom) => startPlay(createWorld(name, custom, Date.now()), true),
+    (name, custom, appearance) => startPlay(createWorld(name, custom, Date.now(), appearance), true),
     () => {
       /* back to the title */
     },
@@ -291,7 +319,14 @@ function updatePlacement(): void {
   const lz = wz - island.z;
   const clearOfBeacon = Math.hypot(lx, lz) > (island.home ? 3.2 : 2.4) + radius * 0.6;
   const clearOfBuilds = island.builds.every((b) => Math.hypot(b.x - lx, b.z - lz) > formDef(b.form).radius + radius + 0.35);
-  const valid = onPlateau(island, lx, lz, 0.9) && clearOfBeacon && clearOfBuilds;
+  // Keep the jetty's landing and Home's wardrobe free.
+  const j = jettyOf(island);
+  const along = lx * Math.cos(j.angle) + lz * Math.sin(j.angle);
+  const across = -lx * Math.sin(j.angle) + lz * Math.cos(j.angle);
+  const clearOfJetty = along < j.start - radius - 0.8 || Math.abs(across) > j.width / 2 + radius + 0.5;
+  const w = island.home ? wardrobeSpot(island) : null;
+  const clearOfWardrobe = !w || Math.hypot(lx - w.x, lz - w.z) > radius + 1.4;
+  const valid = onPlateau(island, lx, lz, 0.9) && clearOfBeacon && clearOfBuilds && clearOfJetty && clearOfWardrobe;
   placement.valid = valid;
   placement.x = lx;
   placement.z = lz;
@@ -310,7 +345,7 @@ function tryPlace(): void {
   const { req } = placement;
   const island = getIsland(state, req.islandId);
   if (!placement.valid) {
-    toast(`Find a clear, flat spot on ${island.home ? 'Home' : island.name}, away from the beacon.`, 'warn');
+    toast(`Find a clear, flat spot on ${island.home ? 'Home' : island.name}, away from the beacon and the jetty.`, 'warn');
     return;
   }
   try {
@@ -318,7 +353,7 @@ function tryPlace(): void {
     const { reward } = placeBuild(
       state,
       req.islandId,
-      { form: req.form, label: req.label, story: req.story, x: placement.x, z: placement.z, rot: placement.rot, milestone: req.milestone },
+      { form: req.form, label: req.label, story: req.story, x: placement.x, z: placement.z, rot: placement.rot, milestone: req.milestone, tags: req.tags },
       now,
     );
     cancelPlacement(false);
@@ -329,6 +364,54 @@ function tryPlace(): void {
     toast((err as Error).message, 'warn');
     cancelPlacement(false);
   }
+}
+
+// ------------------------------------------------------------------ the rowboat
+
+function startRide(fromId: string, toId: string): void {
+  if (ride || fromId === toId || mode !== 'play') return;
+  const points = planRoute(state.islands, fromId, toId);
+  if (points.length < 2) return;
+  cancelPlacement(false);
+  closeModal();
+  const from = getIsland(state, fromId);
+  ride = new BoatRide(points, fromId, toId, mooringOf(from).heading);
+  worldView.setBoatVisible(fromId, false);
+  worldView.setBoatVisible(toId, false);
+  rideBoat.group.visible = true;
+}
+
+function updateRide(dt: number): void {
+  if (!ride) return;
+  const s = ride.step(dt);
+  const yaw = headingToYaw(s.heading);
+  rideBoat.group.position.set(s.x, -0.12 + Math.sin(time * 1.6) * 0.04, s.z);
+  rideBoat.group.rotation.set(0, yaw, Math.sin(time * 1.1) * 0.04);
+  rideBoat.animate(time, s.rowing);
+  // The rower sits behind the oars, facing the stern.
+  const seat = new THREE.Vector3(0, 0.13, -0.35).applyAxisAngle(UP, yaw).add(rideBoat.group.position);
+  player.sit(seat.x, seat.y, seat.z, yaw + Math.PI);
+  player.row(dt, s.rowing);
+  if (ride.done) endRide(true);
+}
+
+/** Finish a trip: step out onto the destination jetty, or (arrive = false) just tidy up. */
+function endRide(arrive: boolean): void {
+  if (!ride) return;
+  const { fromId, toId } = ride;
+  ride = null;
+  rideBoat.group.visible = false;
+  worldView.setBoatVisible(fromId, true);
+  worldView.setBoatVisible(toId, true);
+  player.seated = false;
+  if (!arrive) return;
+  const to = state.islands.find((i) => i.id === toId) ?? homeIsland(state);
+  const tip = jettyTip(to);
+  const j = jettyOf(to);
+  const facing = Math.atan2(-Math.cos(j.angle), -Math.sin(j.angle));
+  player.stand(tip.x, tip.z, facing, worldView);
+  player.islandId = to.id;
+  follow.yaw = facing + Math.PI;
 }
 
 // ------------------------------------------------------------------ interaction
@@ -349,14 +432,19 @@ function nearestInteractable(): Interactable | null {
 }
 
 input.on('interact', () => {
-  if (mode !== 'play' || isModalOpen()) return;
+  if (mode !== 'play' || isModalOpen() || ride) return;
   if (placement) return tryPlace();
   const it = nearestInteractable();
   if (!it) return;
   if (it.kind === 'beacon') openIslandMenu(ctx, it.islandId);
   else if (it.kind === 'build') openBuildCard(ctx, it.islandId, it.buildId);
+  else if (it.kind === 'jetty') {
+    if (getIsland(state, it.islandId).home) openRowboat(ctx, it.islandId);
+    else startRide(it.islandId, homeIsland(state).id);
+  } else if (it.kind === 'wardrobe') openWardrobe(state.appearance, (a) => ctx.setAppearance(a));
   else openExercises(ctx);
 });
+input.on('map', () => mode === 'play' && !isModalOpen() && openMap(ctx));
 input.on('menu', () => {
   if (isModalOpen()) {
     if (!isModalLocked()) closeModal();
@@ -395,7 +483,20 @@ function frame(timestamp?: number): void {
   const dt = Math.min(0.05, timer.getDelta());
   time += dt;
 
-  if (mode === 'play') {
+  if (mode === 'play' && ride) {
+    input.read();
+    updateRide(dt);
+    follow.update(dt, player.position, input.orbitDX, input.orbitDY, input.zoom, worldView);
+    input.orbitDX = 0;
+    input.orbitDY = 0;
+    input.zoom = 0;
+    const to = ride ? state.islands.find((i) => i.id === ride!.toId) : null;
+    hud.setPrompt(to ? `Rowing to ${esc(to.home ? 'Home' : to.name)}…` : '');
+    hud.setPlace('In the rowboat');
+    document.body.classList.remove('can-use');
+    stage.sun.position.copy(player.position).addScaledVector(SUN_DIR, 60);
+    stage.sun.target.position.copy(player.position);
+  } else if (mode === 'play') {
     const mv = input.read();
     const ev = player.update(dt, mv, follow.yaw, worldView);
     if (ev.splashed) {
@@ -424,7 +525,15 @@ function frame(timestamp?: number): void {
     if (placement) document.body.classList.add('can-use');
     const ground = worldView.groundAt(player.position.x, player.position.z);
     const here = ground?.kind === 'island' && ground.islandId ? state.islands.find((i) => i.id === ground.islandId) : null;
-    hud.setPlace(here ? `On ${here.home ? 'Home' : here.name}` : ground?.kind === 'stone' ? 'On the stepping stones' : 'At sea');
+    hud.setPlace(
+      ground?.kind === 'jetty'
+        ? 'On the jetty'
+        : here
+          ? `On ${here.home ? 'Home' : here.name}`
+          : ground?.kind === 'stone'
+            ? 'On the stepping stones'
+            : 'At sea',
+    );
 
     stage.sun.position.copy(player.position).addScaledVector(SUN_DIR, 60);
     stage.sun.target.position.copy(player.position);
@@ -460,9 +569,14 @@ requestAnimationFrame(frame);
   get mode() {
     return mode;
   },
+  get riding() {
+    return ride !== null;
+  },
   player,
   ctx,
   teleport: (x: number, z: number) => player.teleport(x, z, worldView),
+  ground: (x: number, z: number) => worldView.groundAt(x, z),
+  stoneNear: (x: number, z: number) => worldView.nearestStone(x, z, 60),
   face: (yaw: number) => {
     player.facing = yaw;
     follow.yaw = yaw + Math.PI;

@@ -2,10 +2,14 @@
 // devices. Storage can be missing (private windows, sandboxed frames), so
 // every call is guarded and the game keeps running without it.
 
+import { parseAppearance } from './appearance';
 import { isFormId } from './forms';
-import { validatePack } from './packs';
 import { HOME_RADIUS } from './layout';
-import type { Build, ExerciseProgress, Island, QualityId, WorldState } from './types';
+import { validatePack } from './packs';
+import { floorStep, ISLAND_UPKEEP, ORA_STEP, round2 } from './rules';
+import { TAG_COLORS } from './tags';
+import { onPlateau } from './terrain';
+import type { Build, ExerciseProgress, Island, QualityId, ReleasedIsland, Tag, WorldState } from './types';
 
 const KEY = 'archipelago.world.v1';
 const QUALITY_IDS: QualityId[] = ['craft', 'connection', 'curiosity', 'vitality', 'purpose', 'custom'];
@@ -70,6 +74,31 @@ function parseBuild(raw: unknown): Build | null {
     rot: num(r.rot, 0),
     createdAt: num(r.createdAt, Date.now()),
     milestone: r.milestone === true || r.form === 'stone' ? true : undefined,
+    tags: arr(r.tags)
+      .filter((t): t is string => typeof t === 'string')
+      .slice(0, 4),
+  };
+}
+
+function parseTag(raw: unknown): Tag | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const name = str(r.name).trim().slice(0, 24);
+  if (!name || typeof r.id !== 'string') return null;
+  return { id: r.id, name, color: TAG_COLORS.includes(str(r.color)) ? str(r.color) : TAG_COLORS[0] };
+}
+
+function parseReleasedIsland(raw: unknown): ReleasedIsland | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== 'string') return null;
+  return {
+    id: r.id,
+    name: str(r.name, 'Island').slice(0, 40),
+    qualities: arr(r.qualities).filter((q): q is QualityId => QUALITY_IDS.includes(q as QualityId)).slice(0, 3),
+    createdAt: num(r.createdAt, Date.now()),
+    releasedAt: num(r.releasedAt, Date.now()),
+    note: str(r.note),
   };
 }
 
@@ -133,12 +162,22 @@ export function parseWorld(text: string): WorldState {
     }
   });
 
+  const tags = arr(w.tags)
+    .map(parseTag)
+    .filter((t): t is Tag => t !== null)
+    .filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i);
+
   const state: WorldState = {
     version: 1,
     characterName: str(w.characterName, 'Wanderer'),
     customQualityName: str(w.customQualityName, 'Play'),
+    appearance: parseAppearance(w.appearance),
     oraTotal: num(w.oraTotal, 10),
     islands,
+    releasedIslands: arr(w.releasedIslands)
+      .map(parseReleasedIsland)
+      .filter((i): i is ReleasedIsland => i !== null),
+    tags,
     released: arr(w.released).flatMap((raw) => {
       const r = raw as Record<string, unknown>;
       const build = parseBuild(r?.build);
@@ -173,11 +212,41 @@ export function parseWorld(text: string): WorldState {
     createdAt: num(w.createdAt, Date.now()),
   };
 
-  // If the saved islands claim more Ora than exists (hand-edited file), scale them back.
-  const allocated = state.islands.reduce((s, i) => s + i.ora, 0);
-  if (allocated > state.oraTotal && allocated > 0) {
-    const k = state.oraTotal / allocated;
-    for (const i of state.islands) i.ora = Math.floor(i.ora * k * 100) / 100;
-  }
+  repairWorld(state);
   return state;
+}
+
+/**
+ * Bring a loaded world in line with the current rules. Older saves split Ora
+ * in tenths and had no upkeep, and island shapes have since gained variety.
+ */
+export function repairWorld(state: WorldState): void {
+  const tagIds = new Set(state.tags.map((t) => t.id));
+  const cleanTags = (b: Build) => (b.tags = b.tags.filter((t, i, all) => tagIds.has(t) && all.indexOf(t) === i));
+  for (const island of state.islands) island.builds.forEach(cleanTags);
+  for (const r of state.released) cleanTags(r.build);
+
+  // Island Ora comes in half steps; any remainder goes back to Home.
+  for (const island of state.islands) island.ora = island.home ? 0 : round2(floorStep(island.ora));
+
+  // If upkeep plus what the islands hold is more than exists, take Ora back
+  // from the fullest islands, half a step at a time.
+  const islands = state.islands.filter((i) => !i.home);
+  const need = () => islands.length * ISLAND_UPKEEP + islands.reduce((s, i) => s + i.ora, 0) - state.oraTotal;
+  while (need() > 1e-6) {
+    const fullest = islands.reduce<Island | null>((best, i) => (i.ora > (best?.ora ?? 0) ? i : best), null);
+    if (!fullest) break;
+    fullest.ora = round2(fullest.ora - ORA_STEP);
+  }
+
+  // Keep builds on solid, flat ground if an island's outline has changed.
+  for (const island of state.islands) {
+    for (const b of island.builds) {
+      let guard = 0;
+      while (!onPlateau(island, b.x, b.z, 0.9) && guard++ < 40) {
+        b.x = round2(b.x * 0.95);
+        b.z = round2(b.z * 0.95);
+      }
+    }
+  }
 }
