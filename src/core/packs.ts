@@ -5,6 +5,7 @@
 import { isFormId } from './forms';
 import { nearestFreeSlot } from './layout';
 import { makeId } from './random';
+import { MAX_TAG_LENGTH } from './tags';
 import {
   canRaiseIsland,
   grantOra,
@@ -24,9 +25,14 @@ const PREFIX = 'ARCH1.';
 export const STEP_TYPES: { type: StepType; label: string; hint: string }[] = [
   { type: 'reflect', label: 'Reflect', hint: 'The player writes a response to your prompt.' },
   { type: 'build', label: 'Build', hint: 'The player places something on an island.' },
-  { type: 'milestone', label: 'Mark a milestone', hint: 'The player raises a standing stone for something that happened.' },
+  { type: 'milestone', label: 'Mark a milestone', hint: 'The player puts up a milestone post for something that happened.' },
   { type: 'raise', label: 'Raise an island', hint: 'The player raises and names a new island.' },
   { type: 'allocate', label: 'Move Ora', hint: 'The player looks at how their Ora is split and adjusts it.' },
+  {
+    type: 'matters',
+    label: 'Weigh what matters',
+    hint: 'The player says how much each island matters to them and sees it beside where their Ora goes.',
+  },
   {
     type: 'island',
     label: 'Add an island',
@@ -78,6 +84,10 @@ export function validatePack(raw: unknown): ExercisePack {
     if (!prompt) continue;
     const step: ExerciseStep = { type, prompt };
     if (type === 'build' && isFormId(so.form) && so.form !== 'stone') step.form = so.form;
+    if (type === 'build' || type === 'milestone') {
+      const label = text(so.label, 200).replace(/\s+/g, ' ').slice(0, MAX_TAG_LENGTH).trim();
+      if (label) step.label = label;
+    }
     if (type === 'island') {
       const io = (so.island && typeof so.island === 'object' ? so.island : {}) as Record<string, unknown>;
       const name = text(io.name, 40);
@@ -206,6 +216,8 @@ export function raiseExerciseIsland(state: WorldState, ora: number, now: number)
   if (blocker) throw new Error(blocker);
   const spec = step.island;
   let island = spec.temporary ? visitingIslands(state, p.pack.id).find((i) => i.name === spec.name) : undefined;
+  // Begun again before the last one sank: it stays.
+  if (island?.coach) delete island.coach.leaving;
   if (!island) {
     const home = homeIsland(state);
     const slot = nearestFreeSlot(state.islands, home);
@@ -232,33 +244,52 @@ export function raiseExerciseIsland(state: WorldState, ora: number, now: number)
   return { island: state.islands.find((i) => i.id === island!.id) ?? island, result };
 }
 
-/** Temporary islands leave when their exercise ends. Their builds go to the driftwood. Returns their names. */
-function sinkVisitingIslands(state: WorldState, packId: string, title: string, now: number): string[] {
-  const gone: string[] = [];
+/**
+ * When an exercise ends, its temporary islands get ready to leave. They stay
+ * until the player is back on Home, so nothing vanishes from under them.
+ * Returns their names.
+ */
+function markIslandsLeaving(state: WorldState, packId: string): string[] {
+  const leaving: string[] = [];
   for (const island of visitingIslands(state, packId)) {
-    releaseIsland(state, island.id, `A temporary island from “${title}”.`, now);
+    island.coach!.leaving = true;
+    leaving.push(island.name);
+  }
+  return leaving;
+}
+
+/** Islands whose exercise has ended, waiting to sink. */
+export function leavingIslands(state: WorldState): Island[] {
+  return state.islands.filter((i) => i.coach?.leaving);
+}
+
+/** Sink every island whose exercise has ended. Their builds go to the driftwood. Returns their names. */
+export function sinkLeavingIslands(state: WorldState, now: number): string[] {
+  const gone: string[] = [];
+  for (const island of leavingIslands(state)) {
+    releaseIsland(state, island.id, `A temporary island from “${island.coach!.packTitle}”.`, now);
     gone.push(island.name);
   }
   return gone;
 }
 
 /**
- * Stop an exercise part way through. Its temporary islands leave, what was
- * written stays in the journal, and it goes back to the waiting list (or, if it
- * was finished before, back to finished).
+ * Stop an exercise part way through. Its temporary islands get ready to leave,
+ * what was written stays in the journal, and it goes back to the waiting list
+ * (or, if it was finished before, back to finished). Returns the leaving islands' names.
  */
-export function stopExercise(state: WorldState, packId: string, now: number): string[] {
+export function stopExercise(state: WorldState, packId: string): string[] {
   const p = findProgress(state, packId);
   if (!p) return [];
   if (state.activeExercise === packId) state.activeExercise = null;
-  const gone = sinkVisitingIslands(state, packId, p.pack.title, now);
+  const leaving = markIslandsLeaving(state, packId);
   if (p.completedAt) {
     p.step = p.pack.steps.length;
   } else {
     state.exercises = state.exercises.filter((e) => e !== p);
     if (!state.inbox.some((x) => x.id === packId)) state.inbox.push(p.pack);
   }
-  return gone;
+  return leaving;
 }
 
 export interface AdvanceResult {
@@ -266,8 +297,8 @@ export interface AdvanceResult {
   completed: boolean;
   reward: number;
   title: string;
-  /** Names of temporary islands that left because the exercise ended. */
-  islandsGone?: string[];
+  /** Names of temporary islands that will leave because the exercise ended. */
+  islandsLeaving?: string[];
 }
 
 /** Called whenever the player does something an exercise step might be waiting for. */
@@ -286,8 +317,8 @@ export function advanceExercise(state: WorldState, type: StepType, answer: strin
   }
   p.completedAt = p.completedAt ?? now;
   state.activeExercise = null;
-  const islandsGone = sinkVisitingIslands(state, p.pack.id, p.pack.title, now);
-  return { advanced: true, completed: true, reward, title: p.pack.title, islandsGone };
+  const islandsLeaving = markIslandsLeaving(state, p.pack.id);
+  return { advanced: true, completed: true, reward, title: p.pack.title, islandsLeaving };
 }
 
 /** A built-in exercise so the guided mode can be tried without a coach. */
@@ -316,7 +347,7 @@ export const PROCRASTINATION_PACK: ExercisePack = validatePack({
   title: 'Procrastination Island',
   author: 'Archipelago',
   intro:
-    'A short visit to an island for the things you keep putting off. It is only there for this exercise: when you finish, it sinks back into the sea and what you wrote stays in your journal.',
+    'A short visit to an island for the things you keep putting off. It is only there for this exercise: once you finish and are back on Home, it sinks back into the sea. What you wrote stays in your journal.',
   reward: 1,
   steps: [
     {
@@ -331,6 +362,7 @@ export const PROCRASTINATION_PACK: ExercisePack = validatePack({
     {
       type: 'build',
       form: 'arch',
+      label: 'putting off',
       prompt: 'Place something on Procrastination Island that stands for it, and name it after the thing itself.',
     },
     { type: 'reflect', prompt: 'What does putting it off protect you from? And what is it costing you?' },

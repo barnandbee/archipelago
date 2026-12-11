@@ -1249,6 +1249,16 @@ input[type='range'] {
   background: #e9f4f2;
   box-shadow: 0 0 0 2px var(--teal);
 }
+/* A label an exercise suggests that the player does not have yet. */
+.tag-chip.suggested {
+  border-style: dashed;
+}
+.tag-chip.suggested i {
+  background: var(--gold);
+}
+.tag-suggest {
+  margin: -4px 0 0;
+}
 .tag-new {
   display: inline-flex;
   gap: 6px;
@@ -1595,20 +1605,46 @@ input[type='range'] {
   gap: 6px;
   margin: 6px 0 8px;
 }
-.tapestry {
+.cloth {
+  position: relative;
   flex: 1;
+  min-width: 0;
+  border-radius: 12px;
+  /* The binding: a rust band, a strip of linen, a thin teal cord. */
+  padding: 7px;
+  background: #b9583a;
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(60, 40, 20, 0.18);
+}
+/* A running stitch round the hem, just inside the binding. */
+.cloth::after {
+  content: '';
+  position: absolute;
+  inset: 13px;
+  border: 2px dashed rgba(47, 158, 148, 0.85);
+  border-radius: 6px;
+  pointer-events: none;
+}
+.tapestry {
   overflow-x: auto;
   overflow-y: hidden;
   scroll-snap-type: x proximity;
-  border-radius: 12px;
-  padding: 18px 10px 14px;
-  background-color: #f1e6cd;
-  background-image: repeating-linear-gradient(0deg, rgba(140, 105, 60, 0.07) 0 2px, transparent 2px 5px),
-    repeating-linear-gradient(90deg, rgba(140, 105, 60, 0.07) 0 2px, transparent 2px 5px);
-  box-shadow: inset 0 0 0 6px #c2603f, inset 0 0 0 9px #f1e6cd, inset 0 0 0 11px #2f9e94;
+  border-radius: 6px;
+  padding: 22px 14px 18px;
+  background-color: #e7d6b6;
+  background-image: var(--linen, none);
+  background-size: 80px 80px;
+  background-attachment: local;
+  box-shadow: inset 0 2px 8px rgba(80, 52, 22, 0.25);
   cursor: grab;
   scrollbar-width: thin;
-  outline-offset: 3px;
+  scrollbar-color: rgba(120, 88, 48, 0.5) transparent;
+}
+.tapestry:focus {
+  outline: none;
+}
+/* With keyboard focus on the strip, the hem stitching turns gold. */
+.cloth:has(.tapestry:focus-visible)::after {
+  border-color: var(--gold);
 }
 .tapestry.dragging {
   cursor: grabbing;
@@ -1624,14 +1660,17 @@ input[type='range'] {
   position: relative;
   width: max-content;
 }
-/* A running stitch through the middle of the motifs, joining one to the next. */
-.tapestry ol::before {
+/* A running stitch from each motif to the next, with a little shadow so it sits on the cloth. */
+.stitch:not(:last-child)::before {
   content: '';
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 44px;
-  border-top: 3px dashed rgba(125, 104, 201, 0.55);
+  top: 45px;
+  left: calc(50% + 50px);
+  width: calc(100% + 14px - 100px);
+  height: 3px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(90deg, #7d68c9 0 9px, transparent 9px 15px);
+  filter: drop-shadow(0.6px 0.8px 0 rgba(80, 52, 22, 0.35));
 }
 .stitch {
   position: relative;
@@ -1644,43 +1683,38 @@ input[type='range'] {
   gap: 2px;
 }
 .stitch .motif {
-  width: 88px;
-  height: 88px;
-  border-radius: 50%;
-  background: #fbf5e7;
-  border: 3px dashed var(--thread);
-  display: grid;
-  place-items: center;
-  margin-bottom: 6px;
-}
-.stitch .motif svg {
-  width: 60px;
-  height: 60px;
+  width: 92px;
+  height: 92px;
+  margin-bottom: 4px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 .stitch b {
   font: 600 16px/1.2 var(--display);
+  color: #2b2116;
 }
 .stitch i {
   font-size: 14px;
-  color: var(--ink);
+  color: #3b2f22;
   overflow-wrap: anywhere;
 }
 .stitch .when {
   font-size: 12px;
-  font-weight: 700;
-  color: var(--teal-dark);
+  font-weight: 800;
+  color: #8a3d24;
 }
 .stitch p {
   margin: 4px 0 0;
   font-size: 13px;
-  color: var(--ink-soft);
+  color: #4a3c2c;
   line-height: 1.35;
 }
 .tapestry.empty {
   cursor: default;
-  padding: 28px 24px;
+  padding: 32px 28px;
   text-align: center;
-  color: var(--ink-soft);
+  color: #4a3c2c;
 }
 .tap-nav {
   flex: none;
@@ -1705,4 +1739,134 @@ input[type='range'] {
   .stitch {
     width: 140px;
   }
+  .cloth::after {
+    inset: 11px;
+  }
+}
+
+/* ------------------------------------------------------------------ what matters */
+.matters-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.matters-line .linkish {
+  color: var(--teal-dark);
+}
+.matters-line .linkish:hover {
+  color: var(--teal);
+}
+.rate {
+  display: inline-flex;
+  gap: 4px;
+}
+.rate-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #0089a8;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+.rate-dot[data-on] {
+  background: #0089a8;
+}
+.rate-dot:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.matters-headline {
+  margin: 4px 0 10px;
+}
+.db-legend {
+  display: flex;
+  gap: 18px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin-bottom: 6px;
+}
+.db-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.db-legend i {
+  position: static;
+  transform: none;
+}
+.db-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ink-soft);
+  padding: 0 6px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.matters-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+}
+.mrow {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.mrow-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mrow-note {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.mrow-note b {
+  color: var(--ink);
+}
+/* A dumbbell: ring for how much it matters, dot for its share of the Ora. */
+.db {
+  position: relative;
+  height: 24px;
+  margin: 6px 6px 0;
+  background: linear-gradient(var(--line), var(--line)) center / 100% 2px no-repeat;
+}
+.db-link {
+  position: absolute;
+  top: 50%;
+  height: 4px;
+  transform: translateY(-50%);
+  background: rgba(30, 52, 55, 0.28);
+  border-radius: 2px;
+}
+.db-m,
+.db-o {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 2px var(--paper-solid);
+}
+.db-m {
+  border: 3px solid #0089a8;
+  background: var(--paper-solid);
+  box-sizing: border-box;
+}
+.db-o {
+  background: #b87800;
+}
+.db-legend .db-m,
+.db-legend .db-o {
+  display: inline-block;
+  box-shadow: none;
 }

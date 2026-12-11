@@ -49,6 +49,13 @@ This document records the decisions from the first interview and from feedback s
 | Trophies without ranking | A **tapestry table** at Home. Using it opens a tapestry of stitches for things that have happened (first reflection, a hundred reflections, all Ora given out, three islands and so on). It shows only what has happened: no locked slots, totals or "x of y". |
 | Who made it | The menu says Archipelago is made by barnaby@futurereferenced.com and links to www.futurereferenced.com. |
 | Separate journeys | Two: players and **facilitators** (coaches, teachers). Playing needs no sign-in. Writing exercises sits behind a facilitator sign-in, which is a placeholder for now. |
+| A temporary island vanishing mid-walk feels odd | When its exercise ends, it waits. It sinks once the player is back on Home (on the island or its jetty), so they see it go. |
+| Coaches suggesting a label | A Build or Milestone step can carry a suggested label. It is ticked in the player's build form and made in their world if they keep it; they can untick it. |
+| Tapestry cards too white | The tapestry is a strip of woven linen with a bound hem. Each stitch is cross-stitched onto it inside a ring of running stitch, joined to the next by a thread. |
+| Milestones look like gravestones | They are wooden posts wound with ribbons in the island's quality colours, like a barber's pole or a small maypole, with streamers. The stripes turn slowly. |
+| Builds and Ora | The first build on every island is free: an island holds one build, plus one for each whole Ora. Milestones stay free. |
+| Comparing islands | **What matters**: the player gives each island 1 to 5 dots for how much it matters, and sees each island's share of that beside its share of the Ora. |
+| Community and the people around the player | Not yet. To think about alongside new coach exercises. |
 
 ## How it works now
 
@@ -88,8 +95,8 @@ This document records the decisions from the first interview and from feedback s
 - Twelve forms, each with a suggested meaning: Lighthouse (direction), Sapling (growth), Hearth (belonging), Workshop (craft), Tower (ambition), Bench (rest), Garden (care), Telescope (curiosity), Windmill (steady effort), Arch (threshold), Boat (adventure), Bell (voice).
 - Every build carries the player's own name for it and an optional story. The player chooses where it stands by walking there with a preview.
 - **Labels** can be added to any build, up to 4 each, and the same label can be used on any island (for example "Italy", "youth", "angry"). Each label has a colour, and a tagged build shows a small pennant with one flag per label. Menu → Labels lists every label with the builds that use it, and lets the player rename, recolour or remove it, or show it on the map. (In the code, labels are called tags.)
-- **Each whole Ora on an island holds one build awake.** Builds stay awake in the order they were made. When Ora leaves, the newest ones go dormant: grey and still. Nothing is lost, and giving the Ora back wakes them.
-- **Milestones** are standing stones for things that happened. They never go dormant and take no build space.
+- **An island holds one build, plus one for each whole Ora.** So a new island can have something on it straight away. Builds stay awake in the order they were made. When Ora leaves, the newest ones go dormant: grey and still. Nothing is lost, and giving the Ora back wakes them.
+- **Milestones** are posts for things that happened, wound with ribbons in the island's quality colours (gold and cream on an island that feeds none), with streamers at the top. They never go dormant and take no build space.
 - **Release with gratitude** takes a build off its island and keeps it, with an optional note, in the Driftwood section of the journal.
 
 ### How Ora grows
@@ -111,20 +118,23 @@ Growth is full up to a total of **12 Ora**, half between 12 and 15, and a fifth 
 - In the player's world it washes up as a message in a bottle on Home's shore. Steps show in the corner and complete when the player does the matching action. The answers are kept in the journal.
 - Two built-in samples let anyone try the mode: "Where the light points" and "Procrastination Island". Journal → Exercises has a Try button for any sample not yet opened.
 - A running exercise can be **set aside** (it waits in the journal) or **stopped** (it goes back to the bottle on the shore and any temporary island leaves).
+- A **Build** or **Mark a milestone** step can suggest a label (up to 24 characters). In the player's build form it shows ticked, with a dashed outline if they don't have that label yet, and a line saying the exercise suggests it. It is only made in their world if they keep it ticked. Procrastination Island suggests "putting off" for its build.
+- A **Weigh what matters** step opens What matters and completes when every island has been rated and the player presses Done.
 
 ### Islands from exercises
 
 - An **Add an island** step names the island and says whether it **leaves when the exercise ends** or **stays**. An island that stays needs 1 to 3 qualities; one that leaves can feed none.
 - When the player reaches the step, a message offers to let it rise. It rises at the nearest free spot by Home, linked to Home by stepping stones, with its own jetty. The player can row straight there.
 - **A temporary island** costs no Ora and no upkeep, and holds up to **3 builds** whatever its Ora. It is always green. Its menu says which exercise brought it. The map and its floating label say it is here for the exercise. It cannot take Ora or be renamed.
-- When the exercise ends (finished or stopped), it sinks back into the sea. Builds on it go to Driftwood marked as having left with the island, and the island is listed there too. Reflections written there stay in the journal. Anyone standing on it is taken back to Home.
+- When the exercise ends (finished or stopped), the island waits. Its menu says it is leaving, and it takes no more builds or milestones. Once the player is back on Home, on the island or its jetty, it sinks back into the sea in front of them. If they are already on Home, it sinks straight away. A world loaded from a save starts on Home, so any island still waiting goes then.
+- Builds on it go to Driftwood marked as having left with the island, and the island is listed there too. Reflections written there stay in the journal.
 - **A permanent island** is an ordinary island from then on: 0.5 upkeep, and the player chooses its Ora when it rises (it needs 0.5 free, like raising any island). It keeps the visitor look and says which exercise brought it.
 - Coach islands have their own look: mint or sea-green grass, paler sand, lantern trees (tall violet and blue crystals) and mushroom trees, mixed with a few ordinary ones.
 
 ### The tapestry
 
 - The **tapestry table** stands on Home near the well. Its cloth shows a small diamond in the thread colour of each stitch so far.
-- Using it opens the tapestry: a long strip of stitches, oldest on the left, opening at the newest. Each stitch has a stitched motif, a title, a date and a line. Some name the island or build involved. Scroll, drag, use the arrows or the arrow keys to move along it.
+- Using it opens the tapestry: a long strip of woven linen with a bound hem, oldest on the left, opening at the newest. Each stitch is a motif in cross-stitch (outlines in the thread colour, filled areas in a paler tint) inside a ring of running stitch, with a title, a date and a line underneath. A running stitch joins each one to the next. The motifs are drawn in the browser from simple shapes, so they can be swapped for hand-made textures later. Some name the island or build involved. Scroll, drag, use the arrows or the arrow keys to move along it.
 - A stitch appears with a short message the moment it happens. Older worlds get the stitches they have already earned, dated when they happened where the save knows.
 - It shows only what has happened. Nothing is locked, counted against a total, or compared with anyone else.
 - Stitches for now (the full list is still to come):
@@ -147,6 +157,15 @@ Growth is full up to a total of **12 Ora**, half between 12 and 15, and a fifth 
 | An island from someone else | An exercise brought an island. |
 | First trip in the rowboat | The first boat ride. |
 | A change of clothes | The first change at the wardrobe. |
+| Weighed what matters | Every island has been given dots for how much it matters. |
+
+### What matters
+
+- Each of the player's own islands (not Home, not temporary ones) can be given 1 to 5 dots for how much it matters. Tapping the current number again clears it. The dots are in each island's menu and in What matters.
+- **What matters** (Menu → What matters, or Compare with what matters in the Ora panel) lists the islands. For each one a line shows two marks on the same 0% to 100% scale: a ring for its share of what matters (its dots out of all the dots) and a filled dot for its share of the Ora given to islands. A line joins the two, so a long line is a big gap.
+- Underneath, in words: its two shares, its Ora, and **Gets less than it matters**, **Gets more than it matters** or **About right** (within 8 points). A line at the top names the islands with gaps. Free Ora at Home is left out and the panel says how much.
+- It does not judge. The panel says a gap is worth noticing, not a mistake.
+- Colours: sea blue `#0089a8` for what matters, a darker Ora gold `#b87800` for the Ora, both checked for colour-blind separation and contrast on the panel. The ring and dot also differ in shape, and every figure is written out.
 
 ### Facilitators
 
@@ -176,7 +195,7 @@ WASD or arrows to walk, Shift to run, Space to jump, mouse drag to look, scroll 
 1. **The qualities from career theory.** Which theory, and does each island still feed 1 to 3 of them? Should the custom one be renameable later?
 2. **The numbers.** Do 0.5 upkeep and the 12 / 15 growth bands make spreading out hard enough without making it a chore?
 3. **Home.** The tapestry table is the first special thing at Home. What else belongs there (collections of builds by label), and should Home feed a quality of its own (rest, self), so keeping Ora free has a visible benefit?
-4. **Builds and Ora.** Is "one awake build per whole Ora" the right link, or should different forms cost different amounts?
+4. **Builds and Ora.** With the first build free, is one more per whole Ora right, or should different forms cost different amounts?
 5. **The coach seeing the world.** Should a player be able to share a read-only view of their archipelago (or an exercise's answers) with their coach? That needs accounts or a share code.
 6. **Time.** Should there be seasons or an annual review, where the player looks back at how their Ora moved?
 7. **Traversal.** Is there anything to find while moving between islands (shells, driftwood, prompts), or should travel stay quiet?
@@ -185,11 +204,14 @@ WASD or arrows to walk, Shift to run, Space to jump, mouse drag to look, scroll 
 10. **The full stitch list.** Which stitches belong in the tapestry, and should coaches be able to add a stitch to an exercise?
 11. **Real accounts.** What should facilitators (and players, if anyone) sign in for: keeping exercises, seeing who has opened them, a shared view of answers? That needs a server and a privacy policy.
 12. **Exercise islands.** Should a temporary island be visitable again from the journal after it leaves, and can a coach give an island a build or a prompt of its own?
+13. **Community.** The social side of the systems theory framework (family, peers, mentors, community) only shows up through the coach so far. Should people appear in the world: figures the player places, or visitors who arrive by boat?
+14. **What matters over time.** Should ratings be kept with a date, so the player can see how what matters, and the gap, has changed? Should the map be able to show it?
+15. **Coach exercise ideas.** Steps such as "build this many builds" or "give this island at least 2 Ora", which the game could check.
 
 ## Code map
 
-- `src/core/`: rules with no rendering. `rules.ts` (Ora, upkeep, islands, builds, growth), `split.ts` (the Ora split shown by the bar and the flag), `tags.ts` (labels), `appearance.ts` (character options), `look.ts` (seeded island looks), `route.ts` (rowboat routes), `packs.ts` (exercise codes, progress, samples and exercise islands), `tapestry.ts` (stitches and when they happen), `terrain.ts` and `layout.ts` (island shapes, slots, stepping stones, jetties), `save.ts` (load, save, import with repair), `forms.ts`, `qualities.ts`, `prompts.ts`.
+- `src/core/`: rules with no rendering. `rules.ts` (Ora, upkeep, islands, builds, growth), `split.ts` (the Ora split shown by the bar and the flag), `tags.ts` (labels), `appearance.ts` (character options), `look.ts` (seeded island looks), `route.ts` (rowboat routes), `packs.ts` (exercise codes, progress, samples and exercise islands), `tapestry.ts` (stitches and when they happen), `matters.ts` (how much each island matters beside its Ora), `terrain.ts` and `layout.ts` (island shapes, slots, stepping stones, jetties), `save.ts` (load, save, import with repair), `forms.ts`, `qualities.ts`, `prompts.ts`.
 - `src/world/`: the Three.js scene. `islandView.ts` draws one island and reacts to its Ora, `worldView.ts` owns everything and answers ground and collision queries, `builds.ts` makes each form, `avatar.ts` makes the character, `oraFlag.ts` is the flag at Home, `tapestryTable.ts` is the tapestry table, `rowboat.ts` makes the rowboat and runs a ride, `player.ts` is the character controller, `followCamera.ts`, `water.ts`, `scene.ts`, `input.ts`.
-- `src/ui/`: HUD, panels, the map, labels, wardrobe, the tapestry (`tapestry.ts`), the facilitator sign-in and area (`facilitator.ts`), title-screen flows and the exercise editor (`screens.ts`), in plain DOM.
+- `src/ui/`: HUD, panels, the map, labels, wardrobe, the tapestry (`tapestry.ts`, which draws the linen and the cross-stitch motifs), What matters (`matters.ts`), the facilitator sign-in and area (`facilitator.ts`), title-screen flows and the exercise editor (`screens.ts`), in plain DOM.
 - `src/icons/`: the favicon (an island with a beacon crystal) as SVG, a 32px PNG and the Apple touch icon. The single-file build inlines them.
-- `tests/`: Vitest tests for the rules, labels, saves, exercise codes, exercise islands and the tapestry, layout, stepping stones, jetties and boat routes.
+- `tests/`: Vitest tests for the rules, labels, saves, exercise codes, exercise islands, suggested labels, what matters and the tapestry, layout, stepping stones, jetties and boat routes.

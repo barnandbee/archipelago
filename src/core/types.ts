@@ -28,7 +28,7 @@ export interface Build {
   z: number;
   rot: number;
   createdAt: number;
-  /** Milestones are standing stones. They never go dormant and take no build space. */
+  /** Milestones are ribboned posts. They never go dormant and take no build space. */
   milestone?: boolean;
   /** Ids of the player's labels on this build (shown as "labels" in the game). */
   tags: string[];
@@ -74,6 +74,8 @@ export interface Island {
   home?: boolean;
   /** Set when an exercise added this island rather than the player. */
   coach?: CoachIsland;
+  /** How much it matters to the player, 1 to 5. Unset until they say. */
+  matters?: number;
 }
 
 /** Where an island from an exercise came from, and whether it leaves when the exercise ends. */
@@ -82,6 +84,8 @@ export interface CoachIsland {
   packTitle: string;
   author: string;
   temporary: boolean;
+  /** The exercise has ended: the island sinks once the player is back on Home. */
+  leaving?: boolean;
 }
 
 export interface Reflection {
@@ -127,7 +131,7 @@ export interface OraEvent {
   reason: string;
 }
 
-export type StepType = 'reflect' | 'build' | 'milestone' | 'raise' | 'allocate' | 'island';
+export type StepType = 'reflect' | 'build' | 'milestone' | 'raise' | 'allocate' | 'island' | 'matters';
 
 export interface ExerciseStep {
   type: StepType;
@@ -136,6 +140,8 @@ export interface ExerciseStep {
   form?: FormId;
   /** For island steps: the island the exercise adds to the player's world. */
   island?: { name: string; qualities: QualityId[]; temporary: boolean };
+  /** For build and milestone steps: a label the coach suggests. It is ticked for the player, who can untick it. */
+  label?: string;
 }
 
 export interface ExercisePack {

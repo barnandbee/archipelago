@@ -5,6 +5,7 @@ import { FORMS } from '../core/forms';
 import { decodePack, encodePack, MAX_STEPS, SAMPLE_PACKS, STEP_TYPES } from '../core/packs';
 import { QUALITIES } from '../core/qualities';
 import { ISLAND_UPKEEP, MAX_ISLAND_QUALITIES, STARTING_ORA } from '../core/rules';
+import { MAX_TAG_LENGTH } from '../core/tags';
 import type { Appearance, ExercisePack, ExerciseStep, FormId, QualityId, StepType } from '../core/types';
 import { $, $$, closeModal, copyText, esc, openModal, setModalTitle, toast } from './dom';
 import { mountAppearanceEditor } from './wardrobe';
@@ -97,6 +98,7 @@ interface DraftStep {
   islandName: string;
   islandQualities: QualityId[];
   temporary: boolean;
+  label: string;
 }
 
 const blankStep = (type: StepType = 'reflect'): DraftStep => ({
@@ -106,6 +108,7 @@ const blankStep = (type: StepType = 'reflect'): DraftStep => ({
   islandName: '',
   islandQualities: [],
   temporary: true,
+  label: '',
 });
 
 export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) => void, start?: ExercisePack): void {
@@ -131,6 +134,11 @@ export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) =>
       </div>
       <p class="muted small">${esc(STEP_TYPES.find((t) => t.type === s.type)?.hint ?? '')}</p>
       ${s.type === 'island' ? islandFields(s, i) : ''}
+      ${
+        s.type === 'build' || s.type === 'milestone'
+          ? `<label class="field slim"><span>Suggested label <em>(optional, ticked for them; they can untick it)</em></span><input data-tlabel maxlength="${MAX_TAG_LENGTH}" value="${esc(s.label)}" placeholder="e.g. putting off, Italy, first job"></label>`
+          : ''
+      }
       <textarea data-prompt rows="2" maxlength="500" placeholder="${s.type === 'island' ? 'What you want them to know about the island, or do there' : 'What you want them to think about or do'}">${esc(s.prompt)}</textarea>
     </div>`;
 
@@ -145,7 +153,7 @@ export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) =>
         <label class="check"><input type="checkbox" data-temp ${s.temporary ? 'checked' : ''} aria-label="Step ${i + 1}: leaves when the exercise ends"> Leaves when the exercise ends</label>
         <p class="muted small">${
           s.temporary
-            ? 'It needs no Ora, holds up to three builds, and sinks when they finish or stop the exercise. Anything built there goes to their driftwood.'
+            ? 'It needs no Ora, holds up to three builds, and sinks once they finish or stop the exercise and are back on Home. Anything built there goes to their driftwood.'
             : `It stays in their world. Like any island it costs ${ISLAND_UPKEEP} Ora to keep going, so they will need that much free, and it must feed at least one quality.`
         }</p>
       </div>`;
@@ -189,6 +197,7 @@ export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) =>
               .map((b) => b.dataset.q as QualityId)
           : old.islandQualities,
         temporary: (row.querySelector('[data-temp]') as HTMLInputElement | null)?.checked ?? old.temporary,
+        label: (row.querySelector('[data-tlabel]') as HTMLInputElement | null)?.value ?? old.label,
       };
     });
   };
@@ -206,6 +215,7 @@ export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) =>
         islandName: s.island?.name ?? '',
         islandQualities: s.island?.qualities ?? [],
         temporary: s.island?.temporary ?? true,
+        label: s.label ?? '',
       })),
     };
     render();
@@ -262,7 +272,9 @@ export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) =>
         const steps: ExerciseStep[] = draft.steps
           .filter((s) => s.prompt.trim())
           .map((s): ExerciseStep => {
-            if (s.type === 'build' && s.form) return { type: s.type, prompt: s.prompt, form: s.form };
+            const label = s.type === 'build' || s.type === 'milestone' ? s.label.trim() : '';
+            if (s.type === 'build') return { type: s.type, prompt: s.prompt, ...(s.form ? { form: s.form } : {}), ...(label ? { label } : {}) };
+            if (s.type === 'milestone') return { type: s.type, prompt: s.prompt, ...(label ? { label } : {}) };
             if (s.type === 'island')
               return { type: s.type, prompt: s.prompt, island: { name: s.islandName, qualities: s.islandQualities, temporary: s.temporary } };
             return { type: s.type, prompt: s.prompt };

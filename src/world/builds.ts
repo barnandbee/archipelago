@@ -284,18 +284,83 @@ function bell(): BuildMesh {
   return { group: g, animate: (t) => (swing.rotation.z = Math.sin(t * 1.4) * 0.12) };
 }
 
-function standingStone(): BuildMesh {
-  const g = new THREE.Group();
-  const s = part(cyl(0.28, 0.42, 1.9, 5), '#9d978c', 0, 0.95);
-  s.rotation.y = 0.4;
-  g.add(s);
-  const rune = part(box(0.06, 0.9, 0.04), PALETTE.ora, 0, 1.0, 0.36, 1.0);
-  g.add(rune);
-  g.add(part(new THREE.DodecahedronGeometry(0.2), PALETTE.rock, 0.45, 0.1, 0.2));
-  return { group: g };
+/**
+ * A band wound round a pole like a barber's stripe: a strip lying on a
+ * cylinder of radius r, climbing from y0 to y1 over `turns` turns.
+ */
+function helixBand(r: number, y0: number, y1: number, turns: number, width: number, phase: number): THREE.BufferGeometry {
+  const steps = Math.ceil(turns * 14);
+  const pos: number[] = [];
+  const nrm: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const a = phase + t * turns * Math.PI * 2;
+    const y = y0 + t * (y1 - y0 - width);
+    const cx = Math.cos(a) * r;
+    const cz = Math.sin(a) * r;
+    pos.push(cx, y, cz, cx, y + width, cz);
+    nrm.push(Math.cos(a), 0, Math.sin(a), Math.cos(a), 0, Math.sin(a));
+    if (i < steps) {
+      const k = i * 2;
+      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setIndex(idx);
+  return g;
 }
 
-const MAKERS: Record<FormId, () => BuildMesh> = {
+/**
+ * A milestone: a wooden post wound with ribbons in the island's colours, like
+ * a barber's pole or a small maypole, with streamers from the top. The stripes
+ * turn slowly. Milestones never go dormant.
+ */
+function milestonePost(colors: string[] = []): BuildMesh {
+  const bands = colors.length >= 2 ? colors.slice(0, 3) : [colors[0] ?? '#f2b84b', '#f6f1e7'];
+  const g = new THREE.Group();
+  // A low wooden footing and a couple of pebbles.
+  g.add(part(cyl(0.36, 0.44, 0.14, 8), PALETTE.woodDark, 0, 0.07));
+  g.add(part(new THREE.DodecahedronGeometry(0.13), PALETTE.rock, 0.42, 0.06, 0.18));
+  g.add(part(new THREE.DodecahedronGeometry(0.09), PALETTE.rockDark, -0.36, 0.05, 0.28));
+  // The post, pale so the ribbons show.
+  g.add(part(cyl(0.16, 0.18, 1.9, 8), '#efe4cf', 0, 1.09));
+  const spin = new THREE.Group();
+  const turns = 3;
+  const width = 0.26;
+  bands.forEach((c, i) => {
+    const m = new THREE.Mesh(helixBand(0.192, 0.22, 1.98, turns, width, (i / bands.length) * Math.PI * 2), mat(c));
+    m.castShadow = true;
+    spin.add(m);
+  });
+  g.add(spin);
+  // A carved cap and a round knob in the first colour.
+  g.add(part(cyl(0.27, 0.22, 0.12, 8), PALETTE.wood, 0, 2.1));
+  g.add(part(new THREE.IcosahedronGeometry(0.21, 0), bands[0], 0, 2.34));
+  // Streamers hang from under the cap and sway.
+  const streamers: THREE.Group[] = [];
+  bands.forEach((c, i) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(0, 2.04, 0);
+    pivot.rotation.y = (i / bands.length) * Math.PI * 2 + 0.4;
+    const tail = part(box(0.09, 0.62, 0.015), c, 0.25, -0.31, 0);
+    pivot.add(tail);
+    pivot.rotation.z = 0.25;
+    g.add(pivot);
+    streamers.push(pivot);
+  });
+  return {
+    group: g,
+    animate: (t) => {
+      spin.rotation.y = -t * 0.6;
+      streamers.forEach((s, i) => (s.rotation.z = 0.25 + Math.sin(t * 1.7 + i * 2.1) * 0.12));
+    },
+  };
+}
+
+const MAKERS: Record<Exclude<FormId, 'stone'>, () => BuildMesh> = {
   lighthouse,
   sapling,
   hearth,
@@ -308,11 +373,11 @@ const MAKERS: Record<FormId, () => BuildMesh> = {
   arch,
   boat,
   bell,
-  stone: standingStone,
 };
 
-export function makeBuildMesh(form: FormId): BuildMesh {
-  return MAKERS[form]();
+/** Make a build's mesh. Milestones take the island's quality colours for their ribbons. */
+export function makeBuildMesh(form: FormId, colors?: string[]): BuildMesh {
+  return form === 'stone' ? milestonePost(colors) : MAKERS[form]();
 }
 
 /** Dormant builds turn to plain stone-grey and stop moving. Nothing is lost. */

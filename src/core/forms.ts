@@ -26,7 +26,7 @@ export const FORMS: FormDef[] = [
 
 export const MILESTONE_FORM: FormDef = {
   id: 'stone',
-  name: 'Standing stone',
+  name: 'Milestone post',
   meaning: 'Milestone. Something that happened and is worth marking.',
   radius: 0.6,
 };

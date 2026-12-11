@@ -99,19 +99,22 @@ describe('splitting Ora', () => {
 });
 
 describe('builds and dormancy', () => {
-  it('holds one build per whole Ora and puts later builds to sleep when Ora leaves', () => {
+  it('holds one build to start plus one per whole Ora, and puts later builds to sleep when Ora leaves', () => {
     const s = world();
-    const isl = raiseIsland(s, { name: 'Work', qualities: ['craft'], ora: 2.5, fromId: 'home' }, T0);
+    const fresh = raiseIsland(s, { name: 'New', qualities: ['custom'], ora: 0, fromId: 'home' }, T0);
+    expect(buildCapacity(fresh)).toBe(1);
+    expect(canBuild(fresh)).toBe(true);
+    const isl = raiseIsland(s, { name: 'Work', qualities: ['craft'], ora: 1.5, fromId: 'home' }, T0);
     expect(buildCapacity(isl)).toBe(2);
     const b1 = placeBuild(s, isl.id, { form: 'workshop', label: 'Desk', story: '', x: 1, z: 1, rot: 0 }, T0).build;
     const b2 = placeBuild(s, isl.id, { form: 'tower', label: 'Promotion', story: '', x: -1, z: 1, rot: 0 }, T0 + 1).build;
     expect(canBuild(isl)).toBe(false);
     expect(() => placeBuild(s, isl.id, { form: 'bench', label: 'x', story: '', x: 0, z: 2, rot: 0 }, T0)).toThrow();
-    expect(dormantCount(isl, 1)).toBe(1);
-    setIslandOra(s, isl.id, 1);
+    expect(dormantCount(isl, 0.5)).toBe(1);
+    setIslandOra(s, isl.id, 0.5);
     expect(isBuildAwake(isl, b1)).toBe(true);
     expect(isBuildAwake(isl, b2)).toBe(false);
-    setIslandOra(s, isl.id, 2);
+    setIslandOra(s, isl.id, 1);
     expect(isBuildAwake(isl, b2)).toBe(true);
   });
 

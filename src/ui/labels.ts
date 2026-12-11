@@ -6,6 +6,7 @@ import {
   createTag,
   deleteTag,
   findTag,
+  findTagByName,
   MAX_TAG_LENGTH,
   MAX_TAGS_PER_BUILD,
   releasedTagUses,
@@ -30,12 +31,29 @@ export function tagChips(state: WorldState, ids: string[]): string {
  * A label picker: toggle existing labels, or type a new one. Changes are
  * reported through onChange with the selected ids; new labels are created
  * in the world straight away so they can be reused.
+ *
+ * An exercise can suggest a label. It starts ticked. If the player has no
+ * label by that name yet, it is only made when they keep it ticked and call
+ * the returned function, which gives the final ids.
  */
-export function mountTagPicker(root: HTMLElement, state: WorldState, selected: string[], onChange: (ids: string[]) => void): void {
+export function mountTagPicker(
+  root: HTMLElement,
+  state: WorldState,
+  selected: string[],
+  onChange: (ids: string[]) => void,
+  suggested?: string,
+): () => string[] {
   let ids = [...selected];
+  const existing = suggested ? findTagByName(state, suggested) : undefined;
+  if (existing && !ids.includes(existing.id) && ids.length < MAX_TAGS_PER_BUILD) ids.push(existing.id);
+  // A suggested label the player does not have yet: shown ticked, made on use.
+  let pending = suggested && !existing ? suggested : '';
+  let pendingOn = !!pending;
+  const count = () => ids.length + (pendingOn ? 1 : 0);
   const render = () => {
     root.innerHTML = `
       <div class="tag-pick" role="group" aria-label="Labels">
+        ${pending ? `<button type="button" class="tag-chip suggested" data-pending aria-pressed="${pendingOn}"><i></i>${esc(pending)}</button>` : ''}
         ${state.tags
           .map(
             (t) =>
@@ -43,14 +61,19 @@ export function mountTagPicker(root: HTMLElement, state: WorldState, selected: s
           )
           .join('')}
         <span class="tag-new"><input data-new maxlength="${MAX_TAG_LENGTH}" placeholder="${state.tags.length ? 'New label' : 'e.g. Italy, youth, angry'}" aria-label="New label"><button type="button" class="btn small" data-add>Add</button></span>
-      </div>`;
+      </div>
+      ${suggested ? `<p class="muted small tag-suggest">The exercise suggests “${esc(suggested)}”. Untick it if it doesn’t fit.</p>` : ''}`;
     const input = $('[data-new]', root) as HTMLInputElement;
     const add = () => {
       const name = input.value.trim();
       if (!name) return;
       try {
-        if (ids.length >= MAX_TAGS_PER_BUILD) throw new Error(`A build can carry up to ${MAX_TAGS_PER_BUILD} labels.`);
+        if (count() >= MAX_TAGS_PER_BUILD) throw new Error(`A build can carry up to ${MAX_TAGS_PER_BUILD} labels.`);
         const tag = createTag(state, name);
+        if (pending && tag.name.toLowerCase() === pending.toLowerCase()) {
+          pending = '';
+          pendingOn = false;
+        }
         if (!ids.includes(tag.id)) ids.push(tag.id);
         onChange(ids);
         render();
@@ -70,14 +93,32 @@ export function mountTagPicker(root: HTMLElement, state: WorldState, selected: s
       chip.addEventListener('click', () => {
         const id = chip.dataset.t!;
         if (ids.includes(id)) ids = ids.filter((x) => x !== id);
-        else if (ids.length >= MAX_TAGS_PER_BUILD) return toast(`A build can carry up to ${MAX_TAGS_PER_BUILD} labels.`, 'warn');
+        else if (count() >= MAX_TAGS_PER_BUILD) return toast(`A build can carry up to ${MAX_TAGS_PER_BUILD} labels.`, 'warn');
         else ids.push(id);
         chip.setAttribute('aria-pressed', String(ids.includes(id)));
         onChange(ids);
       });
     }
+    root.querySelector<HTMLElement>('[data-pending]')?.addEventListener('click', (e) => {
+      if (!pendingOn && count() >= MAX_TAGS_PER_BUILD) return toast(`A build can carry up to ${MAX_TAGS_PER_BUILD} labels.`, 'warn');
+      pendingOn = !pendingOn;
+      (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(pendingOn));
+    });
   };
   render();
+  return () => {
+    if (pending && pendingOn) {
+      try {
+        const tag = createTag(state, pending);
+        if (!ids.includes(tag.id)) ids.push(tag.id);
+      } catch {
+        // Too many labels already: the build goes ahead without it.
+      }
+      pending = '';
+      pendingOn = false;
+    }
+    return ids;
+  };
 }
 
 /** Every label, where it is used, and ways to rename, recolour or remove it. */

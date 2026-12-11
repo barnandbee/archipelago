@@ -20,6 +20,8 @@ export const STARTING_ORA = 10;
 export const HOME_BUILD_CAPACITY = 3;
 /** A temporary island from an exercise needs no Ora and holds this many builds while the exercise runs. */
 export const VISITING_ISLAND_BUILDS = 3;
+/** Every island holds one build before it has any Ora, so a new island can have something on it straight away. */
+export const FREE_BUILDS = 1;
 export const MAX_ISLAND_QUALITIES = 3;
 /** Ora is split in half steps, so the split stays a real decision rather than fine-tuning. */
 export const ORA_STEP = 0.5;
@@ -167,12 +169,12 @@ export function canRaiseIsland(state: WorldState): boolean {
   return freeOra(state) + 1e-6 >= ISLAND_UPKEEP;
 }
 
-/** How many ordinary builds an island can hold awake. One per whole Ora. */
+/** How many ordinary builds an island can hold awake: one to start, and one more per whole Ora. */
 export function buildCapacity(island: Island, oraValue = island.ora): number {
   // Home takes no new builds. Older worlds may still have a few there; they stay awake.
   if (island.home) return HOME_BUILD_CAPACITY;
   if (isVisiting(island)) return VISITING_ISLAND_BUILDS;
-  return Math.floor(oraValue + 1e-6);
+  return FREE_BUILDS + Math.floor(oraValue + 1e-6);
 }
 
 function regularBuilds(island: Island): Build[] {
@@ -197,7 +199,7 @@ export function dormantCount(island: Island, oraValue = island.ora): number {
 
 /** Builds and milestones go on islands. Home keeps the well. */
 export function canBuild(island: Island): boolean {
-  if (island.home) return false;
+  if (island.home || island.coach?.leaving) return false;
   return regularBuildCount(island) < buildCapacity(island);
 }
 
@@ -369,6 +371,7 @@ export function placeBuild(
 ): { build: Build; reward: number } {
   const island = getIsland(state, islandId);
   if (island.home) throw new Error('Builds and milestones go on islands. Raise one, or row to one, to build.');
+  if (island.coach?.leaving) throw new Error(`${island.name} is leaving now its exercise has ended.`);
   const label = input.label.trim().replace(/\s+/g, ' ').slice(0, 60);
   if (!label) throw new Error('Give it a name, so you know what it stands for.');
   if (!input.milestone && !canBuild(island)) {

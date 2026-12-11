@@ -13,7 +13,7 @@ const MOTIFS: Record<Motif, string> = {
   island: 'M7 34 Q24 22 41 34 Z M24 27 V17 M17 21 L24 11 L31 21 Z',
   islands: 'M4 36 Q11 29 18 36 Z M16 30 Q24 21 32 30 Z M30 36 Q37 29 44 36 Z M24 25 V19',
   house: 'M12 37 V22 L24 11 L36 22 V37 Z M21 37 V29 H27 V37',
-  stone: 'M17 39 L15 17 Q24 7 33 17 L31 39 Z M20 24 H28 M21 30 H27',
+  stone: 'M22 40 V12 H26 V40 M22 15 L26 19 M22 21 L26 25 M22 27 L26 31 M22 33 L26 37 M18 40 H30 M24 12 V8',
   wave: 'M5 24 q5 -6 10 0 t10 0 t10 0 t10 0 M5 33 q5 -6 10 0 t10 0 t10 0 t10 0 M14 16 L22 12 L30 16',
   pennant: 'M14 41 V7 M14 9 L35 16 L14 23',
   knot: 'M12 24 C 12 12, 36 36, 36 24 C 36 12, 12 36, 12 24 Z M6 24 H12 M36 24 H42',
@@ -24,11 +24,188 @@ const MOTIFS: Record<Motif, string> = {
   flag: 'M13 42 V6 M13 8 H37 V22 H13 M19 8 V22 M25 8 V22 M31 8 V22',
   tree: 'M24 42 V30 M13 30 L24 8 L35 30 Z M18 22 H30',
   drop: 'M24 7 C 31 18, 35 23, 35 29 a11 11 0 0 1 -22 0 C 13 23, 17 18, 24 7 Z M19 30 a5 5 0 0 0 5 5',
+  scales: 'M24 8 V38 M17 40 H31 M10 14 H38 M10 14 L5 26 H15 Z M38 14 L33 26 H43 Z',
   visitor: 'M7 34 Q24 22 41 34 Z M24 28 V20 M18 20 a6 6 0 0 1 12 0 Z M36 10 l2 4 l4 1 l-3 3 l1 4 l-4 -2 l-4 2 l1 -4 l-3 -3 l4 -1 Z',
 };
 
-function motif(m: Motif, color: string): string {
-  return `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${MOTIFS[m]}" fill="${color}" fill-opacity="0.14" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3.4 2.4"/></svg>`;
+// ------------------------------------------------------------------ cloth and thread
+
+const LINEN = '#e7d6b6';
+
+/** A tile of woven linen, drawn once. The strip and its hem are made of it. */
+let linenUrl = '';
+function linen(): string {
+  if (linenUrl) return linenUrl;
+  const size = 160;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  if (!g) return '';
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = LINEN;
+  g.fillRect(0, 0, size, size);
+  // Weft: pale horizontal threads. Warp: darker vertical ones. A little uneven, like real linen.
+  for (let y = 0; y < size; y += 4) {
+    g.fillStyle = `rgba(255, 250, 238, ${0.18 + rnd() * 0.22})`;
+    g.fillRect(0, y, size, 2);
+  }
+  for (let x = 0; x < size; x += 4) {
+    g.fillStyle = `rgba(120, 88, 48, ${0.07 + rnd() * 0.1})`;
+    g.fillRect(x + 2, 0, 1.5, size);
+  }
+  // Slubs: thicker bits of thread, wrapped at the edges so the tile repeats cleanly.
+  for (let i = 0; i < 46; i++) {
+    const x = rnd() * size;
+    const y = Math.floor(rnd() * 40) * 4;
+    const w = 6 + rnd() * 18;
+    g.fillStyle = rnd() < 0.5 ? 'rgba(255, 250, 238, 0.35)' : 'rgba(130, 96, 52, 0.12)';
+    for (const dx of [0, -size]) g.fillRect(x + dx, y, w, 2.2);
+  }
+  linenUrl = c.toDataURL('image/png');
+  return linenUrl;
+}
+
+/** Mix two hex colours. t = 0 gives a, 1 gives b. */
+function mix(a: string, b: string, t: number): string {
+  const pa = parseInt(a.slice(1), 16);
+  const pb = parseInt(b.slice(1), 16);
+  const ch = (shift: number) => Math.round(((pa >> shift) & 255) * (1 - t) + ((pb >> shift) & 255) * t);
+  return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0')}`;
+}
+
+/** Split a path into its subpaths, keeping only the closed ones, which can be filled. */
+function closedParts(d: string): string {
+  return d
+    .split(/(?=M)/)
+    .filter((part) => /Z\s*$/i.test(part.trim()))
+    .join(' ');
+}
+
+const GRID = 18; // cross-stitches across the motif
+const BADGE = 60; // the badge in motif units: the 48-unit motif plus room for a ring
+const PX = 184; // canvas pixels: the badge shows at 92 CSS pixels, sharp on 2x screens
+
+const motifCache = new Map<string, string>();
+
+/**
+ * A motif in cross-stitch: the shape is laid on a grid and every cell it covers
+ * gets an X of thread, with a shadow under it and a sheen on top. Outlines are
+ * in the thread colour, filled areas in a paler tint, inside a ring of running stitch.
+ */
+function crossStitch(m: Motif, color: string): string {
+  const key = `${m}|${color}`;
+  const cached = motifCache.get(key);
+  if (cached) return cached;
+
+  // 1. Lay the motif on the grid: how much of each cell its outline and its fill cover.
+  const S = 4; // sampling pixels per motif unit
+  const sample = document.createElement('canvas');
+  sample.width = sample.height = 48 * S;
+  const sg = sample.getContext('2d');
+  const out = document.createElement('canvas');
+  out.width = out.height = PX;
+  const g = out.getContext('2d');
+  if (!sg || !g) return '';
+  sg.scale(S, S);
+  sg.lineCap = sg.lineJoin = 'round';
+  sg.fillStyle = 'rgba(0, 0, 255, 1)';
+  sg.fill(new Path2D(closedParts(MOTIFS[m])));
+  sg.strokeStyle = 'rgba(255, 0, 0, 1)';
+  sg.lineWidth = 3.4;
+  sg.stroke(new Path2D(MOTIFS[m]));
+  const px = sg.getImageData(0, 0, sample.width, sample.height).data;
+  const cellPx = sample.width / GRID;
+  const cover = (cx: number, cy: number) => {
+    let line = 0;
+    let fill = 0;
+    const n = 4;
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++) {
+        const x = Math.floor((cx + (i + 0.5) / n) * cellPx);
+        const y = Math.floor((cy + (j + 0.5) / n) * cellPx);
+        const o = (y * sample.width + x) * 4;
+        if (px[o] > 128) line++;
+        else if (px[o + 2] > 128) fill++;
+      }
+    return { line: line / (n * n), fill: fill / (n * n) };
+  };
+
+  // 2. Stitch it.
+  const k = PX / BADGE;
+  const unit = 48 / GRID;
+  const off = (BADGE - 48) / 2;
+  const tint = mix(color, LINEN, 0.5);
+  const under = mix(color, '#000000', 0.18);
+  const cells: { x: number; y: number; c: string; u: string }[] = [];
+  for (let cy = 0; cy < GRID; cy++)
+    for (let cx = 0; cx < GRID; cx++) {
+      const { line, fill } = cover(cx, cy);
+      const x = (off + cx * unit) * k;
+      const y = (off + cy * unit) * k;
+      if (line >= 0.3) cells.push({ x, y, c: color, u: under });
+      else if (fill >= 0.5) cells.push({ x, y, c: tint, u: mix(tint, '#000000', 0.14) });
+    }
+  const cs = unit * k;
+  const inset = cs * 0.14;
+  const w = cs * 0.3;
+  g.lineCap = 'round';
+  const diag = (x: number, y: number, flip: boolean, d = 0) => {
+    g.beginPath();
+    if (flip) {
+      g.moveTo(x + cs - inset + d, y + inset + d);
+      g.lineTo(x + inset + d, y + cs - inset + d);
+    } else {
+      g.moveTo(x + inset + d, y + inset + d);
+      g.lineTo(x + cs - inset + d, y + cs - inset + d);
+    }
+    g.stroke();
+  };
+  // Shadows on the cloth first, then the under stitch, then the top stitch and its sheen.
+  g.strokeStyle = 'rgba(80, 52, 22, 0.3)';
+  g.lineWidth = w;
+  for (const c of cells) {
+    diag(c.x, c.y, false, cs * 0.09);
+    diag(c.x, c.y, true, cs * 0.09);
+  }
+  for (const c of cells) {
+    g.strokeStyle = c.u;
+    diag(c.x, c.y, true);
+  }
+  for (const c of cells) {
+    g.strokeStyle = c.c;
+    g.lineWidth = w;
+    diag(c.x, c.y, false);
+    g.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+    g.lineWidth = w * 0.34;
+    diag(c.x, c.y, false, -cs * 0.06);
+  }
+
+  // 3. A ring of running stitch around it.
+  const r = (BADGE / 2 - 2.2) * k;
+  const centre = PX / 2;
+  const count = 30;
+  const arc = (a: number, b: number, dx = 0) => {
+    g.beginPath();
+    g.arc(centre + dx, centre + dx, r, a, b);
+    g.stroke();
+  };
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    const b = a + (Math.PI * 2 * 0.62) / count;
+    g.strokeStyle = 'rgba(80, 52, 22, 0.28)';
+    g.lineWidth = 1.7 * k;
+    arc(a, b, 0.5 * k);
+    g.strokeStyle = color;
+    arc(a, b);
+    g.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    g.lineWidth = 0.55 * k;
+    arc(a + 0.02, b - 0.02, -0.25 * k);
+  }
+
+  const url = out.toDataURL('image/png');
+  motifCache.set(key, url);
+  return url;
 }
 
 export function openTapestry(state: WorldState): void {
@@ -36,7 +213,7 @@ export function openTapestry(state: WorldState): void {
   const cards = stitches
     .map(
       ({ stitch, def }) => `<li class="stitch">
-        <div class="motif" style="--thread:${def.color}">${motif(def.motif, def.color)}</div>
+        <img class="motif" src="${crossStitch(def.motif, def.color)}" alt="" width="92" height="92">
         <b>${esc(def.title)}</b>
         ${stitch.detail ? `<i>${esc(stitch.detail)}</i>` : ''}
         <span class="when">${esc(formatDate(stitch.at))}</span>
@@ -54,13 +231,14 @@ export function openTapestry(state: WorldState): void {
         stitches.length
           ? `<div class="tapestry-wrap">
               <button class="tap-nav" data-dir="-1" aria-label="Back in time">‹</button>
-              <div class="tapestry" tabindex="0" aria-label="Your tapestry, oldest first"><ol>${cards}</ol></div>
+              <div class="cloth"><div class="tapestry" tabindex="0" aria-label="Your tapestry, oldest first"><ol>${cards}</ol></div></div>
               <button class="tap-nav" data-dir="1" aria-label="Forward in time">›</button>
             </div>
             <p class="muted">Woven since ${esc(formatDate(state.createdAt))}. Drag, scroll or use the arrows to move along it.</p>`
-          : '<div class="tapestry empty"><p>Nothing is stitched in yet. As things happen in your world, they are woven in here.</p></div>'
+          : '<div class="cloth"><div class="tapestry empty"><p>Nothing is stitched in yet. As things happen in your world, they are woven in here.</p></div></div>'
       }`,
   });
+  body.style.setProperty('--linen', `url(${linen()})`);
   const strip = body.querySelector<HTMLElement>('.tapestry:not(.empty)');
   if (!strip) return;
   // Open at the newest end.
@@ -103,5 +281,6 @@ export function openTapestry(state: WorldState): void {
     if (e.key === 'ArrowLeft') strip.scrollBy({ left: -page(), behavior: 'smooth' });
     if (e.key === 'ArrowRight') strip.scrollBy({ left: page(), behavior: 'smooth' });
   });
-  $('.tapestry', body).focus({ preventScroll: true });
+  // The dialog focuses its first button shortly after opening; the strip should have it instead.
+  setTimeout(() => $('.tapestry', body).focus({ preventScroll: true }), 60);
 }

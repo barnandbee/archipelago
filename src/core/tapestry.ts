@@ -2,6 +2,7 @@
 // they happen. It is a record, not a scoreboard: it only ever shows what has
 // happened, never what is still to come or how many there are.
 
+import { allRated } from './matters';
 import { dayKey, freeOra, isVisiting, islandCount, regularBuildCount, buildCapacity } from './rules';
 import type { Build, Stitch, WorldState } from './types';
 
@@ -22,7 +23,8 @@ export type Motif =
   | 'flag'
   | 'tree'
   | 'drop'
-  | 'visitor';
+  | 'visitor'
+  | 'scales';
 
 export interface StitchDef {
   id: string;
@@ -166,7 +168,7 @@ export const STITCHES: StitchDef[] = [
   {
     id: 'first-milestone',
     title: 'First milestone',
-    line: 'A standing stone for something that happened.',
+    line: 'A post marking something that happened.',
     motif: 'stone',
     color: THREAD.slate,
     derive: (s) => {
@@ -177,7 +179,7 @@ export const STITCHES: StitchDef[] = [
   {
     id: 'milestones-5',
     title: 'Five milestones',
-    line: 'Five standing stones for things that happened.',
+    line: 'Five posts marking things that happened.',
     motif: 'stone',
     color: THREAD.slate,
     derive: (s) => {
@@ -327,6 +329,14 @@ export const STITCHES: StitchDef[] = [
       const first = byTime([...live, ...gone], (i) => i.createdAt)[0];
       return first ? { at: first.createdAt, detail: first.name } : null;
     },
+  },
+  {
+    id: 'weighed-matters',
+    title: 'Weighed what matters',
+    line: 'You said how much each island matters, beside where your Ora goes.',
+    motif: 'scales',
+    color: THREAD.gold,
+    derive: (s) => (allRated(s) ? { at: Date.now() } : null),
   },
   { id: 'first-row', title: 'First trip in the rowboat', line: 'You rowed out across the water.', motif: 'boat', color: THREAD.blue },
   { id: 'new-look', title: 'A change of clothes', line: 'You changed how you look at the wardrobe.', motif: 'shirt', color: THREAD.rose },

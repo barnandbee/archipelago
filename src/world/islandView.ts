@@ -88,7 +88,7 @@ export class IslandView {
   private label: THREE.Sprite;
   private labelKey = '';
   private buildsGroup = new THREE.Group();
-  private buildMeshes = new Map<string, { mesh: BuildMesh; awake: boolean }>();
+  private buildMeshes = new Map<string, { mesh: BuildMesh; awake: boolean; colorKey: string }>();
   private pennants = new Map<string, { group: THREE.Group; key: string; flags: THREE.Mesh[] }>();
   private vitality = -1;
   private look: IslandLook;
@@ -718,16 +718,24 @@ export class IslandView {
 
   private syncBuilds(tags: Tag[]): void {
     const seen = new Set<string>();
+    // Milestone ribbons follow the island's qualities, so they are remade if those change.
+    const colors = this.island.qualities.map((q) => qualityDef(q).color);
+    const colorKey = colors.join(',');
     for (const build of this.island.builds) {
       seen.add(build.id);
       let entry = this.buildMeshes.get(build.id);
+      if (entry && build.milestone && entry.colorKey !== colorKey) {
+        this.buildsGroup.remove(entry.mesh.group);
+        this.buildMeshes.delete(build.id);
+        entry = undefined;
+      }
       if (!entry) {
-        const mesh = makeBuildMesh(build.form);
+        const mesh = makeBuildMesh(build.form, colors);
         const h = islandHeightLocal(this.island, build.x, build.z) ?? 1.2;
         mesh.group.position.set(build.x, h - 0.03, build.z);
         mesh.group.rotation.y = build.rot;
         this.buildsGroup.add(mesh.group);
-        entry = { mesh, awake: true };
+        entry = { mesh, awake: true, colorKey };
         this.buildMeshes.set(build.id, entry);
       }
       const awake = isBuildAwake(this.island, build);

@@ -22,6 +22,8 @@ export interface GameContext {
   startPlacement(req: PlacementRequest): void;
   /** Report an exercise step result so the HUD and toasts can react. */
   exerciseResult(result: AdvanceResult): void;
+  /** Say that these temporary islands will sink once the player is back on Home. */
+  announceLeaving(names: string[]): void;
   /** Where the player is on the map and which way they face. */
   playerPosition(): { x: number; z: number; facing: number };
   /** Row from the jetty the player is at to another island's jetty. */

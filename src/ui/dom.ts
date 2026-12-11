@@ -77,7 +77,8 @@ export function openModal(opts: ModalOptions): HTMLElement {
   });
   document.body.classList.add('modal-open');
   listeners.forEach((fn) => fn(true));
-  const focusable = root.querySelector<HTMLElement>('[autofocus], input, textarea, button:not([data-close])');
+  // An element marked autofocus wins; otherwise the first field or button.
+  const focusable = root.querySelector<HTMLElement>('[autofocus]') ?? root.querySelector<HTMLElement>('input, textarea, button:not([data-close])');
   setTimeout(() => focusable?.focus(), 30);
   return root.querySelector<HTMLElement>('.card-body')!;
 }

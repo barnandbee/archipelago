@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import './ui/styles.css';
 import { createDemoWorld } from './core/demo';
 import { formDef } from './core/forms';
-import { advanceExercise, decodePack, receivePack, type AdvanceResult } from './core/packs';
+import { advanceExercise, decodePack, leavingIslands, receivePack, sinkLeavingIslands, type AdvanceResult } from './core/packs';
 import { planRoute } from './core/route';
 import { applyReturnTide, createWorld, getIsland, homeIsland, placeBuild } from './core/rules';
 import { clearWorld, loadWorld, saveWorld, storageAvailable } from './core/save';
@@ -57,6 +57,7 @@ let state: WorldState = createDemoWorld();
 let pendingPack: ExercisePack | null = readPackFromUrl();
 let placement: { req: PlacementRequest; ghost: THREE.Group; valid: boolean; x: number; z: number; rot: number } | null = null;
 let ride: BoatRide | null = null;
+let standingOnHome = true;
 let saveTimer = 0;
 const rideBoat = makeRowboat();
 rideBoat.group.visible = false;
@@ -137,7 +138,12 @@ const ctx: GameContext = {
   exerciseResult(r: AdvanceResult) {
     if (r.completed) toast(`Exercise finished: “${r.title}”${r.reward ? ` · +${r.reward} Ora` : ''}`, 'ora');
     else if (r.advanced) toast('Step done. The next one is in the corner.');
-    if (r.islandsGone?.length) setTimeout(() => toast(`${r.islandsGone!.join(' and ')} sank back into the sea. What you wrote is in your journal.`), 900);
+    if (r.islandsLeaving?.length) ctx.announceLeaving(r.islandsLeaving);
+  },
+  announceLeaving(names) {
+    // On Home already: the island sinks in front of them, and that says so.
+    if (!names.length || (standingOnHome && !ride)) return;
+    setTimeout(() => toast(`${names.join(' and ')} will sink back into the sea once you are back on Home.`), 900);
   },
   replaceWorld(next: WorldState) {
     saveWorld(next);
@@ -562,6 +568,13 @@ function frame(timestamp?: number): void {
     if (placement) document.body.classList.add('can-use');
     const ground = worldView.groundAt(player.position.x, player.position.z);
     const here = ground?.kind === 'island' && ground.islandId ? state.islands.find((i) => i.id === ground.islandId) : null;
+    // Temporary islands from finished exercises sink once the player is back on Home (or its jetty).
+    standingOnHome = (ground?.kind === 'island' || ground?.kind === 'jetty') && ground.islandId === homeIsland(state).id;
+    if (standingOnHome && !placement && leavingIslands(state).length) {
+      const gone = sinkLeavingIslands(state, Date.now());
+      ctx.commit();
+      toast(`${gone.join(' and ')} sank back into the sea. What you wrote is in your journal.`);
+    }
     hud.setPlace(
       ground?.kind === 'jetty'
         ? 'On the jetty'

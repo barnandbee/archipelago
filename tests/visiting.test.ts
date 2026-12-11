@@ -6,7 +6,9 @@ import {
   encodePack,
   PROCRASTINATION_PACK,
   raiseExerciseIsland,
+  leavingIslands,
   receivePack,
+  sinkLeavingIslands,
   startExercise,
   stopExercise,
   validatePack,
@@ -57,7 +59,21 @@ describe('islands from exercises', () => {
     expect(noName).toThrow(/at least one step/);
   });
 
-  it('a temporary island costs no Ora, holds three builds, and sinks when the exercise ends', () => {
+  it('keeps a suggested label on build and milestone steps only', () => {
+    const pack = validatePack({
+      title: 'Labels',
+      steps: [
+        { type: 'build', prompt: 'b', label: '  putting   off  ' },
+        { type: 'milestone', prompt: 'm', label: 'a label that is far too long to keep whole' },
+        { type: 'reflect', prompt: 'r', label: 'ignored' },
+      ],
+    });
+    expect(pack.steps.map((st) => st.label)).toEqual(['putting off', 'a label that is far too', undefined]);
+    expect(decodePack(encodePack(pack)).steps[0].label).toBe('putting off');
+    expect(PROCRASTINATION_PACK.steps.find((st) => st.type === 'build')?.label).toBe('putting off');
+  });
+
+  it('a temporary island costs no Ora, holds three builds, and sinks once the player is back on Home', () => {
     const s = startProcrastination();
     const { island, result } = raiseExerciseIsland(s, 3, T0);
     expect(result.advanced).toBe(true);
@@ -78,7 +94,14 @@ describe('islands from exercises', () => {
     const end = advanceExercise(s, 'reflect', 'b', T0 + HOUR);
 
     expect(end.completed).toBe(true);
-    expect(end.islandsGone).toEqual(['Procrastination Island']);
+    expect(end.islandsLeaving).toEqual(['Procrastination Island']);
+    // It waits for the player to get back to Home, and takes no new builds meanwhile.
+    const waiting = s.islands.find((i) => i.id === island.id)!;
+    expect(waiting.coach?.leaving).toBe(true);
+    expect(canBuild(waiting)).toBe(false);
+    expect(freeOra(s)).toBe(11.2);
+    expect(sinkLeavingIslands(s, T0 + HOUR)).toEqual(['Procrastination Island']);
+    expect(leavingIslands(s)).toHaveLength(0);
     expect(s.islands.some((i) => i.id === island.id)).toBe(false);
     expect(s.released.map((r) => [r.build.label, r.withIsland])).toEqual([['Tax return', true]]);
     expect(s.releasedIslands[0]).toMatchObject({ name: 'Procrastination Island', fromExercise: true, temporary: true });
@@ -121,7 +144,9 @@ describe('islands from exercises', () => {
     const s = startProcrastination();
     raiseExerciseIsland(s, 0, T0);
     expect(visitingIslands(s, PROCRASTINATION_PACK.id)).toHaveLength(1);
-    expect(stopExercise(s, PROCRASTINATION_PACK.id, T0)).toEqual(['Procrastination Island']);
+    expect(stopExercise(s, PROCRASTINATION_PACK.id)).toEqual(['Procrastination Island']);
+    expect(leavingIslands(s).map((i) => i.name)).toEqual(['Procrastination Island']);
+    sinkLeavingIslands(s, T0);
     expect(visitingIslands(s, PROCRASTINATION_PACK.id)).toHaveLength(0);
     expect(s.activeExercise).toBeNull();
     expect(s.inbox.map((p) => p.id)).toEqual([PROCRASTINATION_PACK.id]);
@@ -138,6 +163,12 @@ describe('islands from exercises', () => {
     back.activeExercise = null;
     const tidied = parseWorld(exportWorld(back));
     expect(tidied.islands.some((i) => i.id === island.id)).toBe(false);
+
+    // One waiting to leave goes when the world loads, since play starts on Home.
+    const s2 = startProcrastination();
+    raiseExerciseIsland(s2, 0, T0);
+    stopExercise(s2, PROCRASTINATION_PACK.id);
+    expect(parseWorld(exportWorld(s2)).islands.some((i) => i.coach)).toBe(false);
   });
 
   it('look different from the player’s own islands', () => {

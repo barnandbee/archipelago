@@ -108,7 +108,9 @@ function parseCoach(raw: unknown): CoachIsland | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const r = raw as Record<string, unknown>;
   if (typeof r.packId !== 'string') return undefined;
-  return { packId: r.packId, packTitle: str(r.packTitle).slice(0, 80), author: str(r.author).slice(0, 60), temporary: r.temporary === true };
+  const coach: CoachIsland = { packId: r.packId, packTitle: str(r.packTitle).slice(0, 80), author: str(r.author).slice(0, 60), temporary: r.temporary === true };
+  if (coach.temporary && r.leaving === true) coach.leaving = true;
+  return coach;
 }
 
 function parseStitch(raw: unknown): Stitch | null {
@@ -137,6 +139,7 @@ function parseIsland(raw: unknown): Island | null {
     createdAt: num(r.createdAt, Date.now()),
     home: home || undefined,
     coach: home ? undefined : parseCoach(r.coach),
+    matters: !home && typeof r.matters === 'number' && r.matters >= 1 && r.matters <= 5 ? Math.round(r.matters) : undefined,
   };
 }
 
@@ -249,8 +252,8 @@ export function repairWorld(state: WorldState): void {
   for (const island of state.islands) island.builds.forEach(cleanTags);
   for (const r of state.released) cleanTags(r.build);
 
-  // A temporary island leaves with its exercise. If the exercise has gone or
-  // finished without it leaving, let it go now.
+  // A temporary island leaves once its exercise has ended and the player is
+  // back on Home. A loaded world starts on Home, so any still waiting go now.
   for (const island of state.islands.filter(isVisiting)) {
     const p = state.exercises.find((e) => e.pack.id === island.coach!.packId);
     const running = p && p.step < p.pack.steps.length;
