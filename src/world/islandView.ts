@@ -9,6 +9,7 @@ import type { OraPart } from '../core/split';
 import {
   FLAG_SPOT,
   islandHeightLocal,
+  TAPESTRY_SPOT,
   jettyHeightLocal,
   jettyOf,
   mooringOf,
@@ -21,6 +22,7 @@ import type { Island, Tag } from '../core/types';
 import { makeBuildMesh, setDormant, type BuildMesh } from './builds';
 import { mat, PALETTE } from './palette';
 import { OraFlag } from './oraFlag';
+import { TapestryTable } from './tapestryTable';
 import { headingToYaw, makeRowboat, type Rowboat } from './rowboat';
 
 const SEABED = new THREE.Color('#3f8f9c');
@@ -43,6 +45,8 @@ const LEAF: Record<TreeKind, string[]> = {
   cypress: ['#3f7f52'],
   autumn: ['#e09a3e', '#d4663f', '#e8c04a'],
   blossom: ['#f2a7c0', '#f7c9d6', '#efb3c9'],
+  lantern: ['#9a8ae0', '#7f9de3', '#b49bdc'],
+  mushroom: ['#4fb3a5', '#e69a86', '#5aa7c9'],
 };
 
 const flagMats = new Map<string, THREE.MeshStandardMaterial>();
@@ -92,8 +96,11 @@ export class IslandView {
   private boat: Rowboat;
   private wardrobe: THREE.Group | null = null;
   private flag: OraFlag | null = null;
+  private table: TapestryTable | null = null;
   /** Animated rise from the sea for newly raised islands. */
   riseOffset = 0;
+  /** Set when the island is leaving: it sinks back into the sea. */
+  private sinking = false;
 
   constructor(private island: Island, rising: boolean) {
     this.id = island.id;
@@ -132,6 +139,16 @@ export class IslandView {
       // Face the spot where the player arrives, so the bands read on waking.
       this.flag.group.rotation.y = Math.atan2(0 - FLAG_SPOT.x, 4.6 - FLAG_SPOT.z);
       this.group.add(this.flag.group);
+      this.table = new TapestryTable();
+      this.table.group.position.set(
+        TAPESTRY_SPOT.x,
+        (islandHeightLocal(island, TAPESTRY_SPOT.x, TAPESTRY_SPOT.z) ?? 1.2) - 0.04,
+        TAPESTRY_SPOT.z,
+      );
+      // The cloth's hanging edge faces where the player arrives.
+      this.table.group.rotation.y = Math.atan2(0 - TAPESTRY_SPOT.x, 4.6 - TAPESTRY_SPOT.z);
+      this.table.group.scale.setScalar(1.3);
+      this.group.add(this.table.group);
     }
 
     const beacon = island.home ? this.makeWell() : this.makeBeacon();
@@ -176,6 +193,25 @@ export class IslandView {
     this.flag?.setSplit(parts, total);
   }
 
+  /** Start sinking back into the sea. The world view removes it once it is under. */
+  sink(): void {
+    this.sinking = true;
+  }
+
+  get sunk(): boolean {
+    return this.sinking && this.riseOffset <= -8.9;
+  }
+
+  /** Home's tapestry table shows one motif per stitch. */
+  setStitchColors(colors: string[]): void {
+    this.table?.setStitches(colors);
+  }
+
+  /** Local position of Home's tapestry table, if this island has one. */
+  tablePosition(): { x: number; z: number } | null {
+    return this.table ? { ...TAPESTRY_SPOT } : null;
+  }
+
   /** Local position of Home's flagpole, if this island has one. */
   flagPosition(): { x: number; z: number } | null {
     return this.flag ? { x: FLAG_SPOT.x, z: FLAG_SPOT.z } : null;
@@ -208,7 +244,11 @@ export class IslandView {
       m.opacity = Math.min(1, Math.max(0, (d - 9) / 8));
       this.label.visible = m.opacity > 0.02;
     }
-    if (this.riseOffset < 0) {
+    if (this.sinking) {
+      this.riseOffset = Math.max(-9, this.riseOffset - dt * (0.8 - this.riseOffset * 0.7));
+      this.group.position.y = this.riseOffset;
+      this.label.visible = false;
+    } else if (this.riseOffset < 0) {
       this.riseOffset = Math.min(0, this.riseOffset + dt * 3.2 * Math.max(0.15, -this.riseOffset / 7));
       if (this.riseOffset > -0.01) this.riseOffset = 0;
       this.group.position.y = this.riseOffset;
@@ -278,6 +318,13 @@ export class IslandView {
     }
     if (this.wardrobe) out.push({ x: x + this.wardrobe.position.x, z: z + this.wardrobe.position.z, r: 0.75, top: 99 });
     if (this.flag) out.push({ x: x + FLAG_SPOT.x, z: z + FLAG_SPOT.z, r: 0.4, top: 99 });
+    if (this.table) {
+      // Two circles cover the long table.
+      const a = this.table.group.rotation.y;
+      for (const s of [-0.72, 0.72]) {
+        out.push({ x: x + TAPESTRY_SPOT.x + Math.cos(a) * s, z: z + TAPESTRY_SPOT.z - Math.sin(a) * s, r: 0.92, top: 99 });
+      }
+    }
     return out;
   }
 
@@ -330,6 +377,9 @@ export class IslandView {
     if (this.island.home) {
       const w = wardrobeSpot(this.island);
       if (Math.hypot(lx - w.x, lz - w.z) < 2.4) return true;
+      // The table, and the open ground in front of it towards the well.
+      if (Math.hypot(lx - TAPESTRY_SPOT.x, lz - TAPESTRY_SPOT.z) < 2.8) return true;
+      if (Math.hypot(lx - TAPESTRY_SPOT.x * 0.45, lz - (TAPESTRY_SPOT.z + 4.6) * 0.45) < 2.6) return true;
       // The flagpole and the space its flag flies over.
       if (Math.hypot(lx - FLAG_SPOT.x, lz - FLAG_SPOT.z) < 1.4) return true;
       if (Math.hypot(lx - FLAG_SPOT.x - 1.4, lz - FLAG_SPOT.z - 0.45) < 2.2) return true;
@@ -373,12 +423,27 @@ export class IslandView {
       let height = 0.9 + rand() * 0.5;
       if (kind === 'birch') height = 1.5 + rand() * 0.6;
       if (kind === 'cypress') height = 0.5 + rand() * 0.2;
-      const trunk = new THREE.Mesh(trunkGeo, mat(kind === 'birch' ? '#ece6da' : PALETTE.trunk));
+      if (kind === 'lantern') height = 1.7 + rand() * 0.6;
+      if (kind === 'mushroom') height = 1.0 + rand() * 0.4;
+      const pale = kind === 'birch' || kind === 'mushroom';
+      const thin = kind === 'birch' ? 0.75 : kind === 'lantern' ? 0.6 : kind === 'mushroom' ? 1.6 : 1;
+      const trunk = new THREE.Mesh(trunkGeo, mat(pale ? '#ece6da' : kind === 'lantern' ? '#6f5a8a' : PALETTE.trunk));
       trunk.castShadow = true;
-      trunk.scale.set(kind === 'birch' ? 0.75 : 1, height, kind === 'birch' ? 0.75 : 1);
+      trunk.scale.set(thin, height, thin);
       trunk.position.y = height / 2;
       group.add(trunk);
-      if (kind === 'pine') {
+      if (kind === 'lantern') {
+        // A tall glowing lantern shape, with a smaller one hung beside it.
+        const big = addLeaf(new THREE.OctahedronGeometry(0.62 + rand() * 0.12, 0), height + 0.45);
+        big.scale.set(1, 1.35, 1);
+        big.rotation.y = rand() * Math.PI;
+        const small = addLeaf(new THREE.OctahedronGeometry(0.32, 0), height - 0.2, 0.5, 0.1);
+        small.scale.set(1, 1.4, 1);
+      } else if (kind === 'mushroom') {
+        const capR = 1.05 + rand() * 0.3;
+        addLeaf(new THREE.CylinderGeometry(capR * 0.35, capR, 0.55, 8), height + 0.2);
+        addLeaf(new THREE.CylinderGeometry(capR * 0.12, capR * 0.35, 0.3, 8), height + 0.62);
+      } else if (kind === 'pine') {
         for (let k = 0; k < 3; k++) addLeaf(new THREE.ConeGeometry(0.95 - k * 0.22, 1.1, 6), height + 0.35 + k * 0.6);
       } else if (kind === 'cypress') {
         const tall = 2.3 + rand() * 0.9;

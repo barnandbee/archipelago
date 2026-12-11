@@ -18,6 +18,8 @@ import type {
 
 export const STARTING_ORA = 10;
 export const HOME_BUILD_CAPACITY = 3;
+/** A temporary island from an exercise needs no Ora and holds this many builds while the exercise runs. */
+export const VISITING_ISLAND_BUILDS = 3;
 export const MAX_ISLAND_QUALITIES = 3;
 /** Ora is split in half steps, so the split stays a real decision rather than fine-tuning. */
 export const ORA_STEP = 0.5;
@@ -93,7 +95,13 @@ export function createWorld(
     inbox: [],
     lastVisit: now,
     createdAt: now,
+    stitches: [],
   };
+}
+
+/** A temporary island from an exercise: it costs no Ora and leaves when the exercise ends. */
+export function isVisiting(island: Island): boolean {
+  return island.coach?.temporary === true;
 }
 
 export function getIsland(state: WorldState, id: string): Island {
@@ -121,8 +129,9 @@ export function allocatedOra(state: WorldState): number {
   return round2(state.islands.reduce((sum, i) => (i.home ? sum : sum + i.ora), 0));
 }
 
+/** Islands that cost upkeep: every island except Home and temporary exercise islands. */
 export function islandCount(state: WorldState): number {
-  return state.islands.filter((i) => !i.home).length;
+  return state.islands.filter((i) => !i.home && !isVisiting(i)).length;
 }
 
 /** Ora spent keeping the islands going, before any is given to them. */
@@ -137,6 +146,7 @@ export function freeOra(state: WorldState): number {
 
 /** The most an island could hold right now: what it has plus whole steps of the free Ora. */
 export function maxIslandOra(state: WorldState, island: Island): number {
+  if (island.home || isVisiting(island)) return 0;
   return floorStep(island.ora + freeOra(state));
 }
 
@@ -146,7 +156,7 @@ export function maxIslandOra(state: WorldState, island: Island): number {
  */
 export function setIslandOra(state: WorldState, islandId: string, value: number): number {
   const island = getIsland(state, islandId);
-  if (island.home) return 0;
+  if (island.home || isVisiting(island)) return 0;
   const v = Math.min(maxIslandOra(state, island), Math.max(0, snapStep(value)));
   island.ora = round2(v);
   return island.ora;
@@ -161,6 +171,7 @@ export function canRaiseIsland(state: WorldState): boolean {
 export function buildCapacity(island: Island, oraValue = island.ora): number {
   // Home takes no new builds. Older worlds may still have a few there; they stay awake.
   if (island.home) return HOME_BUILD_CAPACITY;
+  if (isVisiting(island)) return VISITING_ISLAND_BUILDS;
   return Math.floor(oraValue + 1e-6);
 }
 
@@ -193,7 +204,7 @@ export function canBuild(island: Island): boolean {
 /** 0..1, used for how alive an island looks. */
 export function islandVitality(_state: WorldState, island: Island): number {
   // Home stays green however the Ora is split: it is where you live.
-  if (island.home) return 1;
+  if (island.home || isVisiting(island)) return 1;
   return 1 - Math.exp(-island.ora / 1.6);
 }
 
@@ -345,7 +356,7 @@ export function raiseIsland(
 
 export function updateIsland(state: WorldState, islandId: string, input: { name: string; qualities: QualityId[] }): void {
   const island = getIsland(state, islandId);
-  if (island.home) return;
+  if (island.home || isVisiting(island)) return;
   island.name = validIslandName(input.name);
   island.qualities = validQualities(input.qualities);
 }
@@ -400,8 +411,9 @@ export function releaseIsland(state: WorldState, islandId: string, note: string,
   const island = getIsland(state, islandId);
   if (island.home) return;
   const cleanNote = note.trim().slice(0, 1000);
+  const visiting = isVisiting(island);
   for (const build of island.builds) {
-    state.released.push({ build, islandName: island.name, releasedAt: now, note: cleanNote });
+    state.released.push({ build, islandName: island.name, releasedAt: now, note: cleanNote, withIsland: visiting || undefined });
   }
   for (const other of state.islands) {
     if (other.parentId === island.id) other.parentId = island.parentId ?? 'home';
@@ -414,6 +426,8 @@ export function releaseIsland(state: WorldState, islandId: string, note: string,
     createdAt: island.createdAt,
     releasedAt: now,
     note: cleanNote,
+    fromExercise: island.coach ? true : undefined,
+    temporary: visiting || undefined,
   });
 }
 

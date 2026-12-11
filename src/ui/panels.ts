@@ -7,11 +7,15 @@ import {
   advanceExercise,
   currentStep,
   decodePack,
+  exerciseIslandBlocker,
+  raiseExerciseIsland,
   receivePack,
-  SAMPLE_PACK,
+  SAMPLE_PACKS,
   setAsideExercise,
   startExercise,
   STEP_TYPES,
+  stopExercise,
+  visitingIslands,
 } from '../core/packs';
 import { randomPrompt } from '../core/prompts';
 import { QUALITIES, qualityDef, qualityName } from '../core/qualities';
@@ -28,6 +32,7 @@ import {
   growthFor,
   growthRate,
   homeIsland,
+  isVisiting,
   isBuildAwake,
   islandCount,
   islandNameById,
@@ -51,7 +56,7 @@ import {
 } from '../core/rules';
 import { exportWorld, parseWorld } from '../core/save';
 import { oraSplit } from '../core/split';
-import type { FormId, Island, QualityId, StepType, WorldState } from '../core/types';
+import type { ExerciseStep, FormId, Island, QualityId, StepType, WorldState } from '../core/types';
 import type { GameContext } from './context';
 import { $, $$, closeModal, copyText, esc, formatDate, formatOra, openModal, toast } from './dom';
 import { mountTagPicker, openLabels, tagChips } from './labels';
@@ -169,15 +174,27 @@ export function openIslandMenu(ctx: GameContext, islandId: string): void {
   const milestoneReward = milestoneRewardAvailable(state, now);
   const free = freeOra(state);
 
+  const visiting = isVisiting(island);
   let buildReason = 'Place something that stands for what matters here.';
   if (!canBuild(island)) {
-    buildReason = island.ora < 1 ? 'Give this island at least 1 Ora to build here.' : `Full. Each whole Ora holds one build (${cap} now).`;
+    buildReason = visiting
+      ? `Full. This island holds ${cap} builds while the exercise runs.`
+      : island.ora < 1
+        ? 'Give this island at least 1 Ora to build here.'
+        : `Full. Each whole Ora holds one build (${cap} now).`;
   }
   const others = state.islands.length - 1;
 
+  const from = island.coach
+    ? `<p class="from-coach">From the exercise “${esc(island.coach.packTitle)}”${island.coach.author ? ` by ${esc(island.coach.author)}` : ''}.${
+        visiting ? ' It needs no Ora and leaves when the exercise ends. What you build here goes to your driftwood then.' : ''
+      }</p>`
+    : '';
   const stats = island.home
     ? `<p><b>${formatOra(free)}</b> Ora resting here, not given to any island.</p>`
-    : `<p><b>${formatOra(island.ora)}</b> Ora · holds ${cap} build${cap === 1 ? '' : 's'} · ${built} built${asleep ? ` · <span class="asleep">${asleep} asleep</span>` : ''}</p>`;
+    : visiting
+      ? `<p>Holds ${cap} builds while the exercise runs · ${built} built</p>`
+      : `<p><b>${formatOra(island.ora)}</b> Ora · holds ${cap} build${cap === 1 ? '' : 's'} · ${built} built${asleep ? ` · <span class="asleep">${asleep} asleep</span>` : ''}</p>`;
 
   const step = currentStep(state);
   const listItems = island.builds
@@ -200,7 +217,8 @@ export function openIslandMenu(ctx: GameContext, islandId: string): void {
     html: `
       <div class="island-head">
         ${island.home ? '<p class="lede">Home is where you live. The well holds the Ora you have not given to any island, and the flag flies how all of it is split.</p>' : qualityChips(state, island.qualities)}
-        ${island.home ? '' : `<div class="vital"><span style="width:${(vitality * 100).toFixed(0)}%"></span></div>`}
+        ${from}
+        ${island.home || visiting ? '' : `<div class="vital"><span style="width:${(vitality * 100).toFixed(0)}%"></span></div>`}
         ${stats}
       </div>
       <div class="actions">
@@ -218,16 +236,24 @@ export function openIslandMenu(ctx: GameContext, islandId: string): void {
             : `${action('build', 'Build here', buildReason, { disabled: !canBuild(island), hot: step?.type === 'build' })}
         ${action('milestone', 'Mark a milestone', `Raise a standing stone for something that happened.${milestoneReward ? ` +${formatOra(growthFor(state.oraTotal, milestoneReward))} Ora` : ''}`, { hot: step?.type === 'milestone' })}`
         }
-        ${action(
+        ${
+          visiting
+            ? ''
+            : action(
           'raise',
           'Raise a new island',
           canRaiseIsland(state)
             ? `For another part of your life. Keeping it going costs ${ISLAND_UPKEEP} Ora.`
             : `A new island needs ${ISLAND_UPKEEP} Ora free to keep it going. Move some back to Home first.`,
           { hot: step?.type === 'raise', disabled: !canRaiseIsland(state) },
-        )}
+        )
+        }
         ${action('ora', 'Move Ora', 'Change how your Ora is split between islands.', { hot: step?.type === 'allocate' })}
-        ${island.home ? action('exercises', 'Exercises', state.inbox.length ? `${state.inbox.length} waiting to be opened.` : 'Open a code from a coach, or try a sample.') : action('details', 'Rename, refocus or let go', 'Change its name or what it feeds, or release the whole island.')}
+        ${
+          island.home || visiting
+            ? action('exercises', 'Exercises', visiting ? 'See the exercise this island belongs to.' : state.inbox.length ? `${state.inbox.length} waiting to be opened.` : 'Open a code from a coach, or try a sample.')
+            : action('details', 'Rename, refocus or let go', 'Change its name or what it feeds, or release the whole island.')
+        }
         ${island.home ? action('journal', 'Journal', 'Your reflections, Ora history and released builds.') : ''}
       </div>
       ${
@@ -595,7 +621,7 @@ export function openBuildCard(ctx: GameContext, islandId: string, buildId: strin
 
 export function openOraPanel(ctx: GameContext): void {
   const state = ctx.state;
-  const islands = state.islands.filter((i) => !i.home);
+  const islands = state.islands.filter((i) => !i.home && !isVisiting(i));
   const step = currentStep(state);
   const allocStep = step?.type === 'allocate';
 
@@ -714,17 +740,17 @@ export function openJournal(ctx: GameContext, tab: JournalTab = 'reflections'): 
       const list = [...state.released].reverse();
       const islandsLetGo = [...state.releasedIslands].reverse();
       el.innerHTML = list.length || islandsLetGo.length
-        ? `<p class="lede">Things you released with gratitude.</p>` +
+        ? `<p class="lede">Things you released with gratitude, and islands that have left.</p>` +
           islandsLetGo
             .map(
-              (i) => `<article class="entry"><header><b>${esc(i.name)}</b><span>Island · ${esc(formatDate(i.createdAt))} to ${esc(formatDate(i.releasedAt))}</span></header>
-                ${i.note ? `<p class="note">“${esc(i.note)}”</p>` : ''}</article>`,
+              (i) => `<article class="entry"><header><b>${esc(i.name)}</b><span>${i.temporary ? 'Island from an exercise' : 'Island'} · ${esc(formatDate(i.createdAt))} to ${esc(formatDate(i.releasedAt))}</span></header>
+                ${i.note ? (i.temporary ? `<p class="muted">${esc(i.note)}</p>` : `<p class="note">“${esc(i.note)}”</p>`) : ''}</article>`,
             )
             .join('') +
           list
             .map(
               (r) => `<article class="entry"><header><b>${esc(r.build.label)}</b><span>${esc(formDef(r.build.form).name)} from ${esc(r.islandName)} · ${esc(formatDate(r.build.createdAt))} to ${esc(formatDate(r.releasedAt))}</span></header>
-                ${r.build.story ? `<p>${esc(r.build.story)}</p>` : ''}${r.note ? `<p class="note">“${esc(r.note)}”</p>` : ''}</article>`,
+                ${r.build.story ? `<p>${esc(r.build.story)}</p>` : ''}${r.withIsland ? `<p class="muted">Left with the island when the exercise ended.</p>` : r.note ? `<p class="note">“${esc(r.note)}”</p>` : ''}</article>`,
             )
             .join('')
         : '<p class="empty">Nothing released yet. When something has served its time, you can release it from its card and it will be kept here.</p>';
@@ -749,42 +775,56 @@ export function openJournal(ctx: GameContext, tab: JournalTab = 'reflections'): 
 
 // ------------------------------------------------------------------ exercises
 
+/** One line describing a step, for exercise cards. */
+export function describeStep(step: ExerciseStep): string {
+  const label = STEP_TYPES.find((s) => s.type === step.type)?.label ?? step.type;
+  const island = step.island
+    ? ` <b>${esc(step.island.name)}</b> <span class="muted">(${step.island.temporary ? 'leaves when the exercise ends' : 'stays for good'})</span>.`
+    : '';
+  return `<em>${esc(label)}.</em>${island} ${esc(step.prompt)}`;
+}
+
 export function openExercises(ctx: GameContext): void {
   const state = ctx.state;
-  const typeLabel = (t: StepType) => STEP_TYPES.find((s) => s.type === t)?.label ?? t;
   const packCard = (packId: string, waiting: boolean) => {
     const pack = waiting ? state.inbox.find((p) => p.id === packId)! : state.exercises.find((e) => e.pack.id === packId)!.pack;
     const progress = state.exercises.find((e) => e.pack.id === packId);
     const active = state.activeExercise === packId;
+    const running = !!progress && progress.step < pack.steps.length;
     const status = active
       ? `In progress · step ${progress!.step + 1} of ${pack.steps.length}`
-      : progress?.completedAt
-        ? `Finished ${formatDate(progress.completedAt)}`
-        : progress
-          ? `Set aside at step ${progress.step + 1}`
+      : running
+        ? `Set aside at step ${progress!.step + 1}`
+        : progress?.completedAt
+          ? `Finished ${formatDate(progress.completedAt)}`
           : `+${formatOra(pack.reward)} Ora when finished`;
-    const button = active ? '' : `<button class="btn primary small" data-start="${esc(pack.id)}">${progress?.completedAt ? 'Play again' : progress ? 'Carry on' : 'Begin'}</button>`;
+    const button = active ? '' : `<button class="btn primary small" data-start="${esc(pack.id)}">${running ? 'Carry on' : progress?.completedAt ? 'Play again' : 'Begin'}</button>`;
+    const visitors = visitingIslands(state, packId);
+    const stop = running
+      ? `<button class="btn ghost small" data-stop="${esc(pack.id)}">Stop${visitors.length ? ' and let its island go' : ''}</button>`
+      : '';
     return `<article class="pack">
       <header><b>${esc(pack.title)}</b>${pack.author ? `<span>from ${esc(pack.author)}</span>` : ''}</header>
       ${pack.intro ? `<p>${esc(pack.intro)}</p>` : ''}
-      <ol>${pack.steps.map((s) => `<li><em>${esc(typeLabel(s.type))}.</em> ${esc(s.prompt)}</li>`).join('')}</ol>
-      <div class="row"><span class="muted">${esc(status)}</span>${button}</div>
+      <ol>${pack.steps.map((s) => `<li>${describeStep(s)}</li>`).join('')}</ol>
+      <div class="row"><span class="muted">${esc(status)}</span>${stop}${button}</div>
     </article>`;
   };
 
-  const sampleKnown = state.inbox.some((p) => p.id === SAMPLE_PACK.id) || state.exercises.some((e) => e.pack.id === SAMPLE_PACK.id);
+  const known = (id: string) => state.inbox.some((p) => p.id === id) || state.exercises.some((e) => e.pack.id === id);
+  const samples = SAMPLE_PACKS.filter((p) => !known(p.id));
   const body = openModal({
     title: 'Exercises',
     wide: true,
     html: `
-      <p class="lede">Exercises are short guided activities, usually from a coach, that you play inside your own world. They arrive as a code. Nothing you write is sent anywhere.</p>
+      <p class="lede">Exercises are short guided activities from a coach or teacher, played inside your own world. They arrive as a code. Nothing you write is sent anywhere.</p>
       ${state.inbox.length ? `<h3 class="sub">Waiting</h3>${state.inbox.map((p) => packCard(p.id, true)).join('')}` : ''}
       ${state.exercises.length ? `<h3 class="sub">Yours</h3>${state.exercises.map((e) => packCard(e.pack.id, false)).join('')}` : ''}
       <h3 class="sub">Open a code</h3>
       <label class="field"><span class="sr">Exercise code or link</span><textarea data-code rows="3" placeholder="Paste a code that starts with ARCH1., or a link containing one"></textarea></label>
       <div class="row">
         <button class="btn" data-open>Open code</button>
-        ${sampleKnown ? '' : '<button class="btn ghost" data-sample>Try a sample exercise</button>'}
+        ${samples.map((p) => `<button class="btn ghost" data-sample="${esc(p.id)}">Try “${esc(p.title)}”</button>`).join('')}
       </div>`,
   });
 
@@ -799,8 +839,30 @@ export function openExercises(ctx: GameContext): void {
       toast(`Started “${p?.pack.title ?? 'exercise'}”. Follow the steps in the corner.`);
       return;
     }
-    if (el.closest('[data-sample]')) {
-      receivePack(state, SAMPLE_PACK);
+    const stop = el.closest<HTMLElement>('[data-stop]')?.dataset.stop;
+    if (stop) {
+      const p = state.exercises.find((x) => x.pack.id === stop);
+      const visitors = visitingIslands(state, stop);
+      const confirmBody = openModal({
+        title: 'Stop this exercise?',
+        html: `<p>“${esc(p?.pack.title ?? '')}” stops here. What you have written stays in your journal${
+          visitors.length ? `, and ${esc(visitors.map((v) => v.name).join(' and '))} sinks back into the sea. Anything built there goes to your driftwood` : ''
+        }. You can begin it again later.</p>
+          <div class="row end"><button class="btn" data-no>Keep going</button><button class="btn danger" data-yes>Stop it</button></div>`,
+      });
+      $('[data-no]', confirmBody).addEventListener('click', () => openExercises(ctx));
+      $('[data-yes]', confirmBody).addEventListener('click', () => {
+        const gone = stopExercise(state, stop, ctx.now());
+        ctx.commit();
+        openExercises(ctx);
+        toast(gone.length ? `${gone.join(' and ')} sank back into the sea` : 'Exercise stopped');
+      });
+      return;
+    }
+    const sample = el.closest<HTMLElement>('[data-sample]')?.dataset.sample;
+    if (sample) {
+      const pack = SAMPLE_PACKS.find((p) => p.id === sample);
+      if (pack) receivePack(state, pack);
       ctx.commit();
       openExercises(ctx);
       return;
@@ -820,6 +882,64 @@ export function openExercises(ctx: GameContext): void {
   });
 }
 
+/** The current step adds an island: show it, and let it rise when the player is ready. */
+export function openExerciseIsland(ctx: GameContext): void {
+  const state = ctx.state;
+  const step = currentStep(state);
+  const p = activeProgress(state);
+  if (!step?.island || !p) return;
+  const spec = step.island;
+  const blocker = exerciseIslandBlocker(state);
+  const free = freeOra(state);
+  const maxOra = Math.max(0, floorStep(free - ISLAND_UPKEEP));
+  const body = openModal({
+    title: spec.name,
+    html: `${exerciseBanner(state, 'island')}
+      <p class="lede">${p.pack.author ? `${esc(p.pack.author)} has` : 'This exercise has'} an island for your world.</p>
+      ${spec.qualities.length ? qualityChips(state, spec.qualities) : ''}
+      ${
+        spec.temporary
+          ? '<p>It is only here for this exercise. It needs no Ora, holds up to three builds, and sinks back into the sea when the exercise ends. What you write there stays in your journal.</p>'
+          : `<p>It stays in your world after the exercise. Like any island it costs ${ISLAND_UPKEEP} Ora to keep going.</p>`
+      }
+      ${
+        !spec.temporary && !blocker
+          ? `<label class="field"><span>Ora to give it now <em>(you can change this later)</em></span>
+              <input type="range" data-ora min="0" max="${maxOra}" step="${ORA_STEP}" value="0"><span class="muted" data-ora-v>0 Ora</span></label>`
+          : ''
+      }
+      ${blocker ? `<p class="form-error">${esc(blocker)}</p>` : ''}
+      <div class="row end">
+        ${blocker ? '<button class="btn" data-ora-panel>Move Ora</button>' : ''}
+        <button class="btn" data-close-btn>Not now</button>
+        <button class="btn primary" data-rise ${blocker ? 'disabled' : ''}>Let it rise</button>
+      </div>`,
+  });
+  const range = body.querySelector<HTMLInputElement>('[data-ora]');
+  range?.addEventListener('input', () => ($('[data-ora-v]', body).textContent = `${formatOra(Number(range.value))} Ora`));
+  body.querySelector('[data-ora-panel]')?.addEventListener('click', () => openOraPanel(ctx));
+  $('[data-close-btn]', body).addEventListener('click', () => closeModal());
+  $('[data-rise]', body).addEventListener('click', () => {
+    try {
+      const { island, result } = raiseExerciseIsland(state, Number(range?.value ?? 0), ctx.now());
+      ctx.exerciseResult(result);
+      ctx.commit();
+      const after = openModal({
+        title: `${island.name} has risen`,
+        html: `<p>It rose beside Home, with stepping stones out to it. You can also row there from Home’s jetty.</p>
+          <div class="row end"><button class="btn" data-close-btn>Later</button><button class="btn primary" data-row>Row there now</button></div>`,
+      });
+      $('[data-close-btn]', after).addEventListener('click', () => closeModal());
+      $('[data-row]', after).addEventListener('click', () => {
+        closeModal();
+        if (state.islands.some((i) => i.id === island.id)) ctx.startRide(homeIsland(state).id, island.id);
+      });
+    } catch (err) {
+      showError(body, (err as Error).message);
+    }
+  });
+}
+
 export function doCurrentStep(ctx: GameContext): void {
   const step = currentStep(ctx.state);
   if (!step) return;
@@ -828,6 +948,7 @@ export function doCurrentStep(ctx: GameContext): void {
   else if (step.type === 'build') openBuildPicker(ctx, here, false);
   else if (step.type === 'milestone') openBuildPicker(ctx, here, true);
   else if (step.type === 'raise') openRaise(ctx, here);
+  else if (step.type === 'island') openExerciseIsland(ctx);
   else openOraPanel(ctx);
 }
 
@@ -838,6 +959,9 @@ export function setAside(ctx: GameContext): void {
 }
 
 // ------------------------------------------------------------------ menu, save and load
+
+/** Who makes the game, shown in the menu. */
+export const CREDIT = `<p class="credit">Archipelago is made by <a href="mailto:barnaby@futurereferenced.com">barnaby@futurereferenced.com</a> · <a href="https://www.futurereferenced.com" target="_blank" rel="noopener">www.futurereferenced.com</a></p>`;
 
 export function openMenu(ctx: GameContext): void {
   const body = openModal({
@@ -859,7 +983,8 @@ export function openMenu(ctx: GameContext): void {
         ctx.storageOk
           ? 'Your world is saved in this browser as you play. It is not sent anywhere. Save a copy to move it to another device.'
           : 'This browser is not letting the game save. Use “Save a copy” before you leave, or your world will be lost.'
-      }</p>`,
+      }</p>
+      ${CREDIT}`,
   });
   body.addEventListener('click', (e) => {
     const m = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m;
@@ -897,8 +1022,10 @@ export function openHelp(): void {
         <section><h3>Building, labels and letting go</h3>
           <p>Builds and milestones go on islands, not on Home. Each whole Ora on an island holds one build. Choose a form for its meaning, then name it for yours. Add labels, your own words like “Italy” or “youth”, to trace themes across islands; they fly as small pennants and you can find them all under Labels or on the map.</p>
           <p>If you move Ora away, the newest builds fall asleep until it comes back. When something has served its time, release it with gratitude and it is kept in your journal.</p></section>
-        <section><h3>How you look</h3>
-          <p>There is a wardrobe on Home. Change your clothes there whenever you like.</p></section>
+        <section><h3>Exercises</h3>
+          <p>A coach or teacher can send you an exercise as a code or a link. Some bring an island of their own, with different grass and trees. An island that is only there for the exercise needs no Ora and sinks back into the sea when you finish or stop it; what you wrote stays in your journal.</p></section>
+        <section><h3>Home</h3>
+          <p>The flag flies how your Ora is split. The tapestry table keeps a record of what has happened in your world, stitched in as it happens. There is a wardrobe too: change your clothes there whenever you like.</p></section>
       </div>`,
   });
 }

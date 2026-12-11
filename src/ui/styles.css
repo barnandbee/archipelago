@@ -101,6 +101,7 @@ kbd {
 .form-card:focus-visible,
 .hb:focus-visible,
 .build-row:focus-visible,
+.tap-nav:focus-visible,
 [role='tab']:focus-visible {
   outline: 3px solid var(--gold);
   outline-offset: 2px;
@@ -1507,5 +1508,201 @@ input[type='range'] {
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* ------------------------------------------------------------ credit */
+
+.credit {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.credit a {
+  color: var(--teal-dark);
+}
+
+/* ------------------------------------------------------------ facilitators */
+
+.facilitator-line {
+  margin-top: 10px;
+  font-size: 14px;
+  text-shadow: 0 1px 8px rgba(10, 40, 50, 0.4);
+}
+.linkish {
+  background: none;
+  border: 0;
+  padding: 4px 2px;
+  font: 700 14px var(--ui);
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.linkish:hover {
+  color: #fde7b0;
+}
+.island-fields {
+  background: #f7f3ea;
+  border-radius: 12px;
+  padding: 10px 12px 4px;
+  margin: 4px 0 8px;
+}
+.island-q .chip {
+  cursor: pointer;
+  border: 1px solid transparent;
+  font: 700 13px var(--ui);
+  color: var(--ink);
+}
+.island-q .chip[aria-pressed='true'] {
+  border-color: var(--teal);
+  background: #e9f4f2;
+  box-shadow: 0 0 0 1px var(--teal);
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 14px;
+  margin: 4px 0;
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--teal);
+}
+.from-coach {
+  margin: 0 0 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #e8f3ef;
+  color: var(--teal-dark);
+  font-size: 14px;
+}
+.pack .row .btn.ghost.small {
+  margin-left: auto;
+}
+
+/* ------------------------------------------------------------ tapestry */
+
+.tapestry-wrap {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+.tapestry {
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  border-radius: 12px;
+  padding: 18px 10px 14px;
+  background-color: #f1e6cd;
+  background-image: repeating-linear-gradient(0deg, rgba(140, 105, 60, 0.07) 0 2px, transparent 2px 5px),
+    repeating-linear-gradient(90deg, rgba(140, 105, 60, 0.07) 0 2px, transparent 2px 5px);
+  box-shadow: inset 0 0 0 6px #c2603f, inset 0 0 0 9px #f1e6cd, inset 0 0 0 11px #2f9e94;
+  cursor: grab;
+  scrollbar-width: thin;
+  outline-offset: 3px;
+}
+.tapestry.dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
+  user-select: none;
+}
+.tapestry ol {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px;
+  display: flex;
+  gap: 14px;
+  position: relative;
+  width: max-content;
+}
+/* A running stitch through the middle of the motifs, joining one to the next. */
+.tapestry ol::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 44px;
+  border-top: 3px dashed rgba(125, 104, 201, 0.55);
+}
+.stitch {
+  position: relative;
+  width: 168px;
+  scroll-snap-align: center;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+}
+.stitch .motif {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: #fbf5e7;
+  border: 3px dashed var(--thread);
+  display: grid;
+  place-items: center;
+  margin-bottom: 6px;
+}
+.stitch .motif svg {
+  width: 60px;
+  height: 60px;
+}
+.stitch b {
+  font: 600 16px/1.2 var(--display);
+}
+.stitch i {
+  font-size: 14px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.stitch .when {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--teal-dark);
+}
+.stitch p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+  line-height: 1.35;
+}
+.tapestry.empty {
+  cursor: default;
+  padding: 28px 24px;
+  text-align: center;
+  color: var(--ink-soft);
+}
+.tap-nav {
+  flex: none;
+  width: 36px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  font: 600 26px var(--display);
+  color: var(--ink);
+  cursor: pointer;
+}
+.tap-nav:hover {
+  background: #f3eee3;
+}
+.tap-nav:focus:not(:focus-visible) {
+  outline: none;
+}
+@media (max-width: 640px) {
+  .tap-nav {
+    display: none;
+  }
+  .stitch {
+    width: 140px;
   }
 }

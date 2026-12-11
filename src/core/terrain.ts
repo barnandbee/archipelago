@@ -226,6 +226,9 @@ const WARDROBE_ANGLES = [-0.26, 0.79, 2.88];
 /** Where the Ora flag stands on Home, in Home's local coordinates: behind the well, seen on arrival. */
 export const FLAG_SPOT = { x: 2.6, z: -3.7 };
 
+/** Where the tapestry table stands on Home: left of the well as you arrive. */
+export const TAPESTRY_SPOT = { x: -4.4, z: -0.3 };
+
 /**
  * Where the wardrobe stands on Home: the first of a few spots, all in gaps
  * between the paths to the first islands, that no build already occupies.

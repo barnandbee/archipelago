@@ -1,11 +1,13 @@
 // How an island looks, picked from its seed so every island is a little
 // different without the player choosing: grass tone, which trees grow there,
 // how many, and how many rocks line the shore. Home keeps the classic look.
+// Islands that arrive with an exercise have a look of their own: cooler grass
+// and lantern and mushroom trees, so they read as visitors.
 
 import { rng } from './random';
 import type { Island } from './types';
 
-export type TreeKind = 'pine' | 'round' | 'birch' | 'cypress' | 'autumn' | 'blossom';
+export type TreeKind = 'pine' | 'round' | 'birch' | 'cypress' | 'autumn' | 'blossom' | 'lantern' | 'mushroom';
 
 export interface IslandLook {
   grass: string;
@@ -56,6 +58,21 @@ const MIXES: { kind: TreeKind; weight: number }[][] = [
   ],
 ];
 
+const VISITOR_GRASSES = ['#7ec4a6', '#86c2b4', '#8fc79d'];
+const VISITOR_SANDS = ['#f2e6c9', '#efe3cf'];
+const VISITOR_MIXES: { kind: TreeKind; weight: number }[][] = [
+  [
+    { kind: 'lantern', weight: 0.55 },
+    { kind: 'mushroom', weight: 0.25 },
+    { kind: 'birch', weight: 0.2 },
+  ],
+  [
+    { kind: 'mushroom', weight: 0.45 },
+    { kind: 'lantern', weight: 0.4 },
+    { kind: 'cypress', weight: 0.15 },
+  ],
+];
+
 const HOME_LOOK: IslandLook = {
   grass: GRASSES[0],
   sand: SANDS[0],
@@ -65,23 +82,25 @@ const HOME_LOOK: IslandLook = {
   leafJitter: 0.4,
 };
 
-const cache = new Map<number, IslandLook>();
+const cache = new Map<string, IslandLook>();
 
-export function islandLook(island: Pick<Island, 'seed' | 'home'>): IslandLook {
+export function islandLook(island: Pick<Island, 'seed' | 'home' | 'coach'>): IslandLook {
   if (island.home) return HOME_LOOK;
-  let look = cache.get(island.seed);
+  const visitor = !!island.coach;
+  const key = `${island.seed}|${visitor}`;
+  let look = cache.get(key);
   if (look) return look;
   const rand = rng(Math.floor(island.seed * 4513) + 29);
   const pick = <T>(list: T[]) => list[Math.floor(rand() * list.length) % list.length];
   look = {
-    grass: pick(GRASSES),
-    sand: pick(SANDS),
-    trees: pick(MIXES),
+    grass: pick(visitor ? VISITOR_GRASSES : GRASSES),
+    sand: pick(visitor ? VISITOR_SANDS : SANDS),
+    trees: pick(visitor ? VISITOR_MIXES : MIXES),
     treeDensity: 0.7 + rand() * 0.6,
     rocks: 3 + Math.floor(rand() * 7),
     leafJitter: 0.3 + rand() * 0.7,
   };
-  cache.set(island.seed, look);
+  cache.set(key, look);
   return look;
 }
 

@@ -6,10 +6,10 @@ import { parseAppearance } from './appearance';
 import { isFormId } from './forms';
 import { HOME_RADIUS } from './layout';
 import { validatePack } from './packs';
-import { floorStep, ISLAND_UPKEEP, ORA_STEP, round2 } from './rules';
+import { floorStep, ISLAND_UPKEEP, isVisiting, ORA_STEP, releaseIsland, round2 } from './rules';
 import { TAG_COLORS } from './tags';
 import { onPlateau } from './terrain';
-import type { Build, ExerciseProgress, Island, QualityId, ReleasedIsland, Tag, WorldState } from './types';
+import type { Build, CoachIsland, ExerciseProgress, Island, QualityId, ReleasedIsland, Stitch, Tag, WorldState } from './types';
 
 const KEY = 'archipelago.world.v1';
 const QUALITY_IDS: QualityId[] = ['craft', 'connection', 'curiosity', 'vitality', 'purpose', 'custom'];
@@ -99,7 +99,23 @@ function parseReleasedIsland(raw: unknown): ReleasedIsland | null {
     createdAt: num(r.createdAt, Date.now()),
     releasedAt: num(r.releasedAt, Date.now()),
     note: str(r.note),
+    fromExercise: r.fromExercise === true || undefined,
+    temporary: r.temporary === true || undefined,
   };
+}
+
+function parseCoach(raw: unknown): CoachIsland | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.packId !== 'string') return undefined;
+  return { packId: r.packId, packTitle: str(r.packTitle).slice(0, 80), author: str(r.author).slice(0, 60), temporary: r.temporary === true };
+}
+
+function parseStitch(raw: unknown): Stitch | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== 'string') return null;
+  return { id: r.id.slice(0, 40), at: num(r.at, Date.now()), detail: typeof r.detail === 'string' ? r.detail.slice(0, 60) : undefined };
 }
 
 function parseIsland(raw: unknown): Island | null {
@@ -120,6 +136,7 @@ function parseIsland(raw: unknown): Island | null {
     builds: arr(r.builds).map(parseBuild).filter((b): b is Build => b !== null),
     createdAt: num(r.createdAt, Date.now()),
     home: home || undefined,
+    coach: home ? undefined : parseCoach(r.coach),
   };
 }
 
@@ -181,7 +198,9 @@ export function parseWorld(text: string): WorldState {
     released: arr(w.released).flatMap((raw) => {
       const r = raw as Record<string, unknown>;
       const build = parseBuild(r?.build);
-      return build ? [{ build, islandName: str(r.islandName), releasedAt: num(r.releasedAt, Date.now()), note: str(r.note) }] : [];
+      return build
+        ? [{ build, islandName: str(r.islandName), releasedAt: num(r.releasedAt, Date.now()), note: str(r.note), withIsland: r.withIsland === true || undefined }]
+        : [];
     }),
     reflections: arr(w.reflections).flatMap((raw) => {
       const r = raw as Record<string, unknown>;
@@ -210,6 +229,10 @@ export function parseWorld(text: string): WorldState {
     inbox,
     lastVisit: num(w.lastVisit, Date.now()),
     createdAt: num(w.createdAt, Date.now()),
+    stitches: arr(w.stitches)
+      .map(parseStitch)
+      .filter((x): x is Stitch => x !== null)
+      .filter((x, i, all) => all.findIndex((y) => y.id === x.id) === i),
   };
 
   repairWorld(state);
@@ -226,12 +249,21 @@ export function repairWorld(state: WorldState): void {
   for (const island of state.islands) island.builds.forEach(cleanTags);
   for (const r of state.released) cleanTags(r.build);
 
+  // A temporary island leaves with its exercise. If the exercise has gone or
+  // finished without it leaving, let it go now.
+  for (const island of state.islands.filter(isVisiting)) {
+    const p = state.exercises.find((e) => e.pack.id === island.coach!.packId);
+    const running = p && p.step < p.pack.steps.length;
+    if (!running) releaseIsland(state, island.id, `A temporary island from “${island.coach!.packTitle}”.`, Date.now());
+  }
+
   // Island Ora comes in half steps; any remainder goes back to Home.
-  for (const island of state.islands) island.ora = island.home ? 0 : round2(floorStep(island.ora));
+  // Temporary islands from exercises hold none.
+  for (const island of state.islands) island.ora = island.home || isVisiting(island) ? 0 : round2(floorStep(island.ora));
 
   // If upkeep plus what the islands hold is more than exists, take Ora back
   // from the fullest islands, half a step at a time.
-  const islands = state.islands.filter((i) => !i.home);
+  const islands = state.islands.filter((i) => !i.home && !isVisiting(i));
   const need = () => islands.length * ISLAND_UPKEEP + islands.reduce((s, i) => s + i.ora, 0) - state.oraTotal;
   while (need() > 1e-6) {
     const fullest = islands.reduce<Island | null>((best, i) => (i.ora > (best?.ora ?? 0) ? i : best), null);

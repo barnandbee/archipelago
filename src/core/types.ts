@@ -72,6 +72,16 @@ export interface Island {
   builds: Build[];
   createdAt: number;
   home?: boolean;
+  /** Set when an exercise added this island rather than the player. */
+  coach?: CoachIsland;
+}
+
+/** Where an island from an exercise came from, and whether it leaves when the exercise ends. */
+export interface CoachIsland {
+  packId: string;
+  packTitle: string;
+  author: string;
+  temporary: boolean;
 }
 
 export interface Reflection {
@@ -90,6 +100,8 @@ export interface Released {
   islandName: string;
   releasedAt: number;
   note: string;
+  /** Set when the build left with a temporary island, rather than being released by the player. */
+  withIsland?: boolean;
 }
 
 /** An island the player let go. Its builds go to the driftwood; this keeps its name for the journal. */
@@ -100,6 +112,10 @@ export interface ReleasedIsland {
   createdAt: number;
   releasedAt: number;
   note: string;
+  /** Set for islands an exercise added. */
+  fromExercise?: boolean;
+  /** Set for temporary exercise islands, which leave on their own when the exercise ends. */
+  temporary?: boolean;
 }
 
 export type OraEventKind = 'start' | 'reflection' | 'milestone' | 'exercise' | 'return';
@@ -111,13 +127,15 @@ export interface OraEvent {
   reason: string;
 }
 
-export type StepType = 'reflect' | 'build' | 'milestone' | 'raise' | 'allocate';
+export type StepType = 'reflect' | 'build' | 'milestone' | 'raise' | 'allocate' | 'island';
 
 export interface ExerciseStep {
   type: StepType;
   prompt: string;
   /** For build steps: an optional suggested form. */
   form?: FormId;
+  /** For island steps: the island the exercise adds to the player's world. */
+  island?: { name: string; qualities: QualityId[]; temporary: boolean };
 }
 
 export interface ExercisePack {
@@ -157,4 +175,14 @@ export interface WorldState {
   inbox: ExercisePack[];
   lastVisit: number;
   createdAt: number;
+  /** The tapestry at Home: things that have happened, in the order they happened. */
+  stitches: Stitch[];
+}
+
+/** One stitch in the tapestry. */
+export interface Stitch {
+  id: string;
+  at: number;
+  /** A name to remember it by, such as the island or build it was about. */
+  detail?: string;
 }

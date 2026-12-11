@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { formDef } from '../core/forms';
-import { freeOra, getIsland, islandVitality } from '../core/rules';
+import { freeOra, getIsland, islandVitality, isVisiting } from '../core/rules';
 import { oraSplit } from '../core/split';
+import { tapestry } from '../core/tapestry';
 import { islandHeight, jettyTip, plateauRadius, stonesBetween, type Stone } from '../core/terrain';
 import type { WorldState } from '../core/types';
 import { IslandView, type Collider } from './islandView';
@@ -21,7 +22,8 @@ export type Interactable =
   | { kind: 'bottle'; x: number; z: number; range: number; label: string }
   | { kind: 'jetty'; islandId: string; x: number; z: number; range: number; label: string }
   | { kind: 'wardrobe'; x: number; z: number; range: number; label: string }
-  | { kind: 'flag'; x: number; z: number; range: number; label: string };
+  | { kind: 'flag'; x: number; z: number; range: number; label: string }
+  | { kind: 'tapestry'; x: number; z: number; range: number; label: string };
 
 interface StoneSet {
   key: string;
@@ -36,6 +38,8 @@ const BOTTLE_ANGLE = Math.PI * 0.62;
 export class WorldView {
   readonly group = new THREE.Group();
   private islands = new Map<string, IslandView>();
+  /** Islands that have left the world and are sinking out of sight. */
+  private sinking: IslandView[] = [];
   private stoneSets = new Map<string, StoneSet>();
   private bottle: THREE.Group;
   private bottleVisible = false;
@@ -62,14 +66,25 @@ export class WorldView {
         this.islands.set(island.id, view);
         this.group.add(view.group);
       }
-      const sub = island.home ? `${free.toFixed(1)} Ora resting here` : `${island.ora.toFixed(1)} Ora`;
+      const sub = island.home
+        ? `${free.toFixed(1)} Ora resting here`
+        : isVisiting(island)
+          ? 'Here for this exercise'
+          : `${island.ora.toFixed(1)} Ora`;
       view.sync(island, islandVitality(state, island), sub, free, state.tags);
-      if (island.home) view.setOraSplit(split, state.oraTotal);
+      if (island.home) {
+        view.setOraSplit(split, state.oraTotal);
+        view.setStitchColors(tapestry(state).map((t) => t.def.color));
+      }
     }
     for (const [id, view] of this.islands) {
       if (!seen.has(id)) {
-        this.group.remove(view.group);
         this.islands.delete(id);
+        if (firstLoad) this.group.remove(view.group);
+        else {
+          view.sink();
+          this.sinking.push(view);
+        }
       }
     }
     this.syncStones(state);
@@ -89,6 +104,11 @@ export class WorldView {
 
   update(dt: number, t: number, cam?: THREE.Vector3): void {
     for (const view of this.islands.values()) view.update(dt, t, cam);
+    for (const view of this.sinking) view.update(dt, t, cam);
+    if (this.sinking.some((v) => v.sunk)) {
+      for (const view of this.sinking.filter((v) => v.sunk)) this.group.remove(view.group);
+      this.sinking = this.sinking.filter((v) => !v.sunk);
+    }
     for (const set of this.stoneSets.values()) {
       const parentRise = this.islands.get(set.childId)?.riseOffset ?? 0;
       set.group.position.y = parentRise;
@@ -219,6 +239,8 @@ export class WorldView {
     if (home && w) items.push({ kind: 'wardrobe', x: home.x + w.x, z: home.z + w.z, range: 2.0, label: 'Change how you look' });
     const f = homeView?.flagPosition();
     if (home && f) items.push({ kind: 'flag', x: home.x + f.x, z: home.z + f.z, range: 2.0, label: 'See how your Ora is split' });
+    const tb = homeView?.tablePosition();
+    if (home && tb) items.push({ kind: 'tapestry', x: home.x + tb.x, z: home.z + tb.z, range: 2.6, label: 'Look at your tapestry' });
     this.interactCache = items;
   }
 

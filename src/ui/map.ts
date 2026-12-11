@@ -219,7 +219,7 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
       g.fillText(name, p.x, p.y);
       if (!island.home) {
         g.font = '700 11px Nunito, "Trebuchet MS", sans-serif';
-        const sub = `${formatOra(island.ora)} Ora`;
+        const sub = island.coach?.temporary ? 'for this exercise' : `${formatOra(island.ora)} Ora`;
         g.strokeText(sub, p.x, p.y + 14);
         g.fillStyle = '#7a5a1e';
         g.fillText(sub, p.x, p.y + 14);
@@ -272,7 +272,7 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
         const go = opts.pick && !island.home ? `<button class="btn primary small" data-row="${island.id}">Row to ${esc(island.name)}</button>` : '';
         parts.push(
           `<div class="row map-sel"><span>${chips} <b>${esc(island.home ? 'Home' : island.name)}</b> · ${
-            island.home ? 'where the well is' : `${formatOra(island.ora)} Ora`
+            island.home ? 'where the well is' : island.coach?.temporary ? `here for “${esc(island.coach.packTitle)}”` : `${formatOra(island.ora)} Ora`
           } · ${island.builds.length} build${island.builds.length === 1 ? '' : 's'}</span>${go}</div>`,
         );
       }

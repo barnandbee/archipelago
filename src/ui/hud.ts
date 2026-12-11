@@ -11,6 +11,7 @@ const STEP_HINT: Record<StepType, string> = {
   milestone: 'Mark a milestone at an island’s beacon',
   raise: 'Raise an island from any beacon',
   allocate: 'Open your Ora',
+  island: 'An island is waiting to rise',
 };
 
 export interface HudHandlers {

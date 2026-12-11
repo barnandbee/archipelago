@@ -6,6 +6,7 @@ import { advanceExercise, decodePack, receivePack, type AdvanceResult } from './
 import { planRoute } from './core/route';
 import { applyReturnTide, createWorld, getIsland, homeIsland, placeBuild } from './core/rules';
 import { clearWorld, loadWorld, saveWorld, storageAvailable } from './core/save';
+import { awardStitch, updateStitches, type StitchDef } from './core/tapestry';
 import { islandHeight, jettyOf, jettyTip, mooringOf, onPlateau, wardrobeSpot } from './core/terrain';
 import type { ExercisePack, WorldState } from './core/types';
 import type { GameContext, PlacementRequest } from './ui/context';
@@ -25,7 +26,9 @@ import {
   setAside,
 } from './ui/panels';
 import { openMap } from './ui/map';
-import { openCoachAuthor, openOnboarding } from './ui/screens';
+import { isFacilitator, openFacilitator } from './ui/facilitator';
+import { openOnboarding } from './ui/screens';
+import { openTapestry } from './ui/tapestry';
 import { openWardrobe } from './ui/wardrobe';
 import { makeBuildMesh } from './world/builds';
 import { FollowCamera } from './world/followCamera';
@@ -105,9 +108,12 @@ const ctx: GameContext = {
   },
   now: () => Date.now(),
   commit() {
+    announceStitches(updateStitches(state, Date.now()));
     worldView.sync(state);
     hud.update(state);
     saveSoon();
+    // If the island underfoot has gone (let go, or an exercise ended), go home.
+    if (mode === 'play' && !ride && player.islandId && !state.islands.some((i) => i.id === player.islandId)) ctx.returnHome();
   },
   currentIslandId: () => player.islandId ?? 'home',
   startPlacement,
@@ -121,13 +127,17 @@ const ctx: GameContext = {
   },
   startRide,
   setAppearance(appearance) {
+    const changed = JSON.stringify(appearance) !== JSON.stringify(state.appearance);
     state.appearance = { ...appearance };
     player.setAppearance(state.appearance);
+    if (changed) announceStitch(awardStitch(state, 'new-look', Date.now()));
+    worldView.sync(state);
     saveSoon();
   },
   exerciseResult(r: AdvanceResult) {
     if (r.completed) toast(`Exercise finished: “${r.title}”${r.reward ? ` · +${r.reward} Ora` : ''}`, 'ora');
     else if (r.advanced) toast('Step done. The next one is in the corner.');
+    if (r.islandsGone?.length) setTimeout(() => toast(`${r.islandsGone!.join(' and ')} sank back into the sea. What you wrote is in your journal.`), 900);
   },
   replaceWorld(next: WorldState) {
     saveWorld(next);
@@ -146,6 +156,14 @@ const ctx: GameContext = {
   storageOk,
 };
 
+function announceStitch(def: StitchDef | null): void {
+  if (def) toast(`Stitched into your tapestry: ${def.title}`, 'info');
+}
+
+function announceStitches(defs: StitchDef[]): void {
+  defs.slice(0, 2).forEach((d, i) => setTimeout(() => announceStitch(d), 400 + i * 1600));
+}
+
 // ------------------------------------------------------------------ world loading
 
 function setWorld(next: WorldState): void {
@@ -154,6 +172,11 @@ function setWorld(next: WorldState): void {
   worldView = new WorldView();
   stage.scene.add(worldView.group);
   worldView.sync(next, true);
+}
+
+function updateFacilitatorButton(): void {
+  const b = document.querySelector<HTMLElement>('#title [data-t="facilitator"]');
+  if (b) b.textContent = isFacilitator() ? 'Facilitator area' : 'Facilitator sign in';
 }
 
 function showTitle(): void {
@@ -174,6 +197,7 @@ function showTitle(): void {
   cont.hidden = !saved;
   if (saved) $('span', cont).textContent = saved.characterName;
   fresh.classList.toggle('primary', !saved);
+  updateFacilitatorButton();
   $('.storage-note', title).textContent = storageOk
     ? 'Your world stays in this browser. Nothing is uploaded.'
     : 'This browser is blocking storage, so the game cannot save on its own. Use Menu → Save a copy before you leave.';
@@ -208,6 +232,8 @@ function startPlay(next: WorldState, isNew: boolean): void {
     if (location.hash.includes('pack=')) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]pack=[^&]*/, ''));
   }
   if (isNew) setTimeout(() => toast(input.isTouch ? 'Walk to the well and tap Use to begin' : 'Walk to the well and press E to begin'), 600);
+  // Stitch in anything an older world already did, quietly.
+  updateStitches(state, now);
   worldView.sync(state);
   hud.update(state);
   saveNow();
@@ -243,7 +269,7 @@ $('#title').addEventListener('click', (e) => {
   } else if (t === 'code') {
     const body = openModal({
       title: 'Open an exercise code',
-      html: `<p class="lede">Paste the code your coach sent. It starts with ARCH1.</p>
+      html: `<p class="lede">Paste the code your coach or teacher sent. It starts with ARCH1. If they sent a link, opening the link does the same.</p>
         <label class="field"><span class="sr">Code</span><textarea class="code" rows="4" data-code autofocus></textarea></label>
         <div class="row end"><button class="btn primary" data-open>Open</button></div>`,
     });
@@ -260,12 +286,16 @@ $('#title').addEventListener('click', (e) => {
         toast((err as Error).message, 'warn');
       }
     });
-  } else if (t === 'coach') {
-    openCoachAuthor(location.href.split('#')[0].split('?')[0], (pack) => {
-      pendingPack = pack;
-      if (saved) startPlay(saved, false);
-      else beginNewWorld();
-    });
+  } else if (t === 'facilitator') {
+    openFacilitator(
+      location.href.split('#')[0].split('?')[0],
+      (pack) => {
+        pendingPack = pack;
+        if (saved) startPlay(saved, false);
+        else beginNewWorld();
+      },
+      updateFacilitatorButton,
+    );
   } else if (t === 'load') {
     openLoad((loaded) => {
       saveWorld(loaded);
@@ -412,6 +442,11 @@ function endRide(arrive: boolean): void {
   player.stand(tip.x, tip.z, facing, worldView);
   player.islandId = to.id;
   follow.yaw = facing + Math.PI;
+  const rowed = awardStitch(state, 'first-row', Date.now());
+  if (rowed) {
+    announceStitch(rowed);
+    ctx.commit();
+  }
 }
 
 // ------------------------------------------------------------------ interaction
@@ -443,6 +478,7 @@ input.on('interact', () => {
     else startRide(it.islandId, homeIsland(state).id);
   } else if (it.kind === 'wardrobe') openWardrobe(state.appearance, (a) => ctx.setAppearance(a));
   else if (it.kind === 'flag') openOraPanel(ctx);
+  else if (it.kind === 'tapestry') openTapestry(state);
   else openExercises(ctx);
 });
 input.on('map', () => mode === 'play' && !isModalOpen() && openMap(ctx));
@@ -572,6 +608,9 @@ requestAnimationFrame(frame);
   },
   get riding() {
     return ride !== null;
+  },
+  get placementValid() {
+    return placement ? placement.valid : null;
   },
   player,
   ctx,

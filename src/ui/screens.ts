@@ -2,10 +2,10 @@
 
 import { DEFAULT_APPEARANCE } from '../core/appearance';
 import { FORMS } from '../core/forms';
-import { decodePack, encodePack, MAX_STEPS, SAMPLE_PACK, STEP_TYPES } from '../core/packs';
+import { decodePack, encodePack, MAX_STEPS, SAMPLE_PACKS, STEP_TYPES } from '../core/packs';
 import { QUALITIES } from '../core/qualities';
-import { STARTING_ORA } from '../core/rules';
-import type { Appearance, ExercisePack, ExerciseStep, FormId, StepType } from '../core/types';
+import { ISLAND_UPKEEP, MAX_ISLAND_QUALITIES, STARTING_ORA } from '../core/rules';
+import type { Appearance, ExercisePack, ExerciseStep, FormId, QualityId, StepType } from '../core/types';
 import { $, $$, closeModal, copyText, esc, openModal, setModalTitle, toast } from './dom';
 import { mountAppearanceEditor } from './wardrobe';
 
@@ -94,15 +94,27 @@ interface DraftStep {
   type: StepType;
   prompt: string;
   form: FormId | '';
+  islandName: string;
+  islandQualities: QualityId[];
+  temporary: boolean;
 }
 
-export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) => void): void {
+const blankStep = (type: StepType = 'reflect'): DraftStep => ({
+  type,
+  prompt: '',
+  form: '',
+  islandName: '',
+  islandQualities: [],
+  temporary: true,
+});
+
+export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) => void, start?: ExercisePack): void {
   let draft = {
     title: '',
     author: '',
     intro: '',
     reward: 1,
-    steps: [{ type: 'reflect', prompt: '', form: '' }] as DraftStep[],
+    steps: [blankStep()] as DraftStep[],
   };
 
   const body = openModal({ title: 'Write an exercise', wide: true, className: 'coach', html: '' });
@@ -118,19 +130,36 @@ export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) =>
         <button class="icon-btn" data-remove aria-label="Remove step ${i + 1}" ${draft.steps.length === 1 ? 'disabled' : ''}>×</button>
       </div>
       <p class="muted small">${esc(STEP_TYPES.find((t) => t.type === s.type)?.hint ?? '')}</p>
-      <textarea data-prompt rows="2" maxlength="500" placeholder="What you want them to think about or do">${esc(s.prompt)}</textarea>
+      ${s.type === 'island' ? islandFields(s, i) : ''}
+      <textarea data-prompt rows="2" maxlength="500" placeholder="${s.type === 'island' ? 'What you want them to know about the island, or do there' : 'What you want them to think about or do'}">${esc(s.prompt)}</textarea>
     </div>`;
+
+  const islandFields = (s: DraftStep, i: number) => `
+      <div class="island-fields">
+        <label class="field"><span>Island name</span><input data-iname maxlength="40" value="${esc(s.islandName)}" placeholder="e.g. Procrastination Island"></label>
+        <div class="field"><span>What it feeds <em>(optional for an island that leaves)</em></span>
+          <div class="chips island-q" data-iq>${QUALITIES.map(
+            (q) =>
+              `<button type="button" class="chip" data-q="${q.id}" aria-pressed="${s.islandQualities.includes(q.id)}"><i style="background:${q.color}"></i>${esc(q.id === 'custom' ? 'Their own quality' : q.name)}</button>`,
+          ).join('')}</div></div>
+        <label class="check"><input type="checkbox" data-temp ${s.temporary ? 'checked' : ''} aria-label="Step ${i + 1}: leaves when the exercise ends"> Leaves when the exercise ends</label>
+        <p class="muted small">${
+          s.temporary
+            ? 'It needs no Ora, holds up to three builds, and sinks when they finish or stop the exercise. Anything built there goes to their driftwood.'
+            : `It stays in their world. Like any island it costs ${ISLAND_UPKEEP} Ora to keep going, so they will need that much free, and it must feed at least one quality.`
+        }</p>
+      </div>`;
 
   const render = () => {
     body.innerHTML = `
-      <p class="lede">An exercise is a short sequence of steps your client plays inside their own world. It becomes a code you can send by email or message. Nothing is uploaded: the code holds the whole exercise, and their answers stay on their device unless they choose to share them.</p>
+      <p class="lede">An exercise is a short sequence of steps the person plays inside their own world. It becomes a code you can send by email or message. Nothing is uploaded: the code holds the whole exercise, and their answers stay on their device unless they choose to share them.</p>
       <label class="field"><span>Title</span><input data-f="title" maxlength="80" value="${esc(draft.title)}" placeholder="e.g. What would you protect?"></label>
-      <label class="field"><span>Your name, as the client will see it</span><input data-f="author" maxlength="60" value="${esc(draft.author)}"></label>
+      <label class="field"><span>Your name, as they will see it</span><input data-f="author" maxlength="60" value="${esc(draft.author)}"></label>
       <label class="field"><span>A short introduction</span><textarea data-f="intro" rows="2" maxlength="1000" placeholder="Why this exercise, and how long it takes">${esc(draft.intro)}</textarea></label>
       <div class="steps">${draft.steps.map(stepRow).join('')}</div>
       <div class="row">
         <button class="btn" data-add ${draft.steps.length >= MAX_STEPS ? 'disabled' : ''}>Add a step</button>
-        <button class="btn ghost" data-example>Start from the example</button>
+        ${SAMPLE_PACKS.map((p) => `<button class="btn ghost" data-example="${p.id}">Start from “${esc(p.title)}”</button>`).join('')}
         <button class="btn ghost" data-import>Edit an existing code</button>
       </div>
       <label class="field"><span>Ora when they finish (first time only)</span>
@@ -146,11 +175,22 @@ export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) =>
       if (key === 'reward') draft.reward = Number(v);
       else draft[key] = v;
     }
-    draft.steps = $$('.step-row', body).map((row) => ({
-      type: (row.querySelector('[data-type]') as HTMLSelectElement).value as StepType,
-      prompt: (row.querySelector('[data-prompt]') as HTMLTextAreaElement).value,
-      form: ((row.querySelector('[data-form]') as HTMLSelectElement | null)?.value ?? '') as FormId | '',
-    }));
+    draft.steps = $$('.step-row', body).map((row, i) => {
+      const old = draft.steps[i] ?? blankStep();
+      const iq = row.querySelector<HTMLElement>('[data-iq]');
+      return {
+        type: (row.querySelector('[data-type]') as HTMLSelectElement).value as StepType,
+        prompt: (row.querySelector('[data-prompt]') as HTMLTextAreaElement).value,
+        form: ((row.querySelector('[data-form]') as HTMLSelectElement | null)?.value ?? '') as FormId | '',
+        islandName: (row.querySelector('[data-iname]') as HTMLInputElement | null)?.value ?? old.islandName,
+        islandQualities: iq
+          ? $$('[data-q]', iq)
+              .filter((b) => b.getAttribute('aria-pressed') === 'true')
+              .map((b) => b.dataset.q as QualityId)
+          : old.islandQualities,
+        temporary: (row.querySelector('[data-temp]') as HTMLInputElement | null)?.checked ?? old.temporary,
+      };
+    });
   };
 
   const loadPack = (pack: ExercisePack) => {
@@ -159,13 +199,20 @@ export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) =>
       author: pack.author === 'Archipelago' ? '' : pack.author,
       intro: pack.intro,
       reward: pack.reward,
-      steps: pack.steps.map((s) => ({ type: s.type, prompt: s.prompt, form: s.form ?? '' })),
+      steps: pack.steps.map((s) => ({
+        ...blankStep(s.type),
+        prompt: s.prompt,
+        form: s.form ?? '',
+        islandName: s.island?.name ?? '',
+        islandQualities: s.island?.qualities ?? [],
+        temporary: s.island?.temporary ?? true,
+      })),
     };
     render();
   };
 
   body.addEventListener('change', (e) => {
-    if ((e.target as HTMLElement).matches('[data-type]')) {
+    if ((e.target as HTMLElement).matches('[data-type], [data-temp]')) {
       readForm();
       render();
     }
@@ -173,9 +220,17 @@ export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) =>
 
   body.addEventListener('click', async (e) => {
     const el = e.target as HTMLElement;
+    const quality = el.closest<HTMLElement>('[data-iq] [data-q]');
+    if (quality) {
+      const on = quality.getAttribute('aria-pressed') === 'true';
+      const picked = quality.parentElement!.querySelectorAll('[aria-pressed="true"]').length;
+      if (!on && picked >= MAX_ISLAND_QUALITIES) return toast(`An island can feed up to ${MAX_ISLAND_QUALITIES} qualities.`, 'warn');
+      quality.setAttribute('aria-pressed', String(!on));
+      return;
+    }
     if (el.closest('[data-add]')) {
       readForm();
-      draft.steps.push({ type: 'reflect', prompt: '', form: '' });
+      draft.steps.push(blankStep());
       render();
     } else if (el.closest('[data-remove]')) {
       readForm();
@@ -183,7 +238,8 @@ export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) =>
       draft.steps.splice(i, 1);
       render();
     } else if (el.closest('[data-example]')) {
-      loadPack(SAMPLE_PACK);
+      const pack = SAMPLE_PACKS.find((p) => p.id === el.closest<HTMLElement>('[data-example]')!.dataset.example);
+      if (pack) loadPack(pack);
     } else if (el.closest('[data-import]')) {
       const result = $('[data-result]', body);
       result.hidden = false;
@@ -198,9 +254,19 @@ export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) =>
     } else if (el.closest('[data-make]')) {
       readForm();
       try {
+        for (const s of draft.steps) {
+          if (s.type !== 'island' || !s.prompt.trim()) continue;
+          if (!s.islandName.trim()) throw new Error('Give each island a name.');
+          if (!s.temporary && s.islandQualities.length === 0) throw new Error('An island that stays has to feed at least one quality.');
+        }
         const steps: ExerciseStep[] = draft.steps
           .filter((s) => s.prompt.trim())
-          .map((s) => (s.type === 'build' && s.form ? { type: s.type, prompt: s.prompt, form: s.form } : { type: s.type, prompt: s.prompt }));
+          .map((s): ExerciseStep => {
+            if (s.type === 'build' && s.form) return { type: s.type, prompt: s.prompt, form: s.form };
+            if (s.type === 'island')
+              return { type: s.type, prompt: s.prompt, island: { name: s.islandName, qualities: s.islandQualities, temporary: s.temporary } };
+            return { type: s.type, prompt: s.prompt };
+          });
         const code = encodePack({ title: draft.title, author: draft.author, intro: draft.intro, reward: draft.reward, steps });
         const pack = decodePack(code);
         const link = `${playUrl}#pack=${code}`;
@@ -210,7 +276,7 @@ export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) =>
           <h3 class="sub">Ready to send</h3>
           <label class="field"><span>Code</span><textarea class="code" rows="3" readonly data-code>${esc(code)}</textarea></label>
           <div class="row"><button class="btn primary" data-copy-code>Copy code</button><button class="btn" data-copy-link>Copy link</button>${onTry ? '<button class="btn ghost" data-try>Try it in my world</button>' : ''}</div>
-          <p class="muted">The client opens Archipelago, chooses “Open an exercise code” and pastes this. The link opens it directly where the game is hosted at a normal web address.</p>`;
+          <p class="muted">They open Archipelago, choose “I have a code from my coach or teacher” and paste this. The link opens it directly where the game is hosted at a normal web address.</p>`;
         $('[data-copy-code]', result).addEventListener('click', async () => {
           toast((await copyText(code, $('[data-code]', result) as HTMLTextAreaElement)) ? 'Code copied' : 'Selected. Copy it with your keyboard.');
         });
@@ -228,5 +294,6 @@ export function openCoachAuthor(playUrl: string, onTry?: (pack: ExercisePack) =>
     }
   });
 
-  render();
+  if (start) loadPack(start);
+  else render();
 }
