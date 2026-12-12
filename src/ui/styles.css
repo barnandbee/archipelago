@@ -439,7 +439,7 @@ kbd {
   background: #fff;
 }
 
-.q {
+.q-row {
   display: grid;
   grid-template-columns: 12px 1fr auto;
   grid-template-rows: auto 5px;
@@ -447,7 +447,7 @@ kbd {
   align-items: center;
   font-size: 13px;
 }
-.q i,
+.q-row i,
 .q-cell i,
 .chip i,
 .pick i,
@@ -458,17 +458,17 @@ kbd {
   display: inline-block;
   flex: none;
 }
-.q .qn {
+.q-row .qn {
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.q .qv {
+.q-row .qv {
   font-variant-numeric: tabular-nums;
   color: var(--ink-soft);
 }
-.q .qb,
+.q-row .qb,
 .q-cell .qb {
   grid-column: 2 / 4;
   height: 5px;
@@ -482,7 +482,7 @@ kbd {
   border-radius: 9px;
   transition: width 0.4s ease;
 }
-.q.zero {
+.q-row.zero {
   opacity: 0.55;
 }
 

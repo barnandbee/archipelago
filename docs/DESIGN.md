@@ -206,6 +206,7 @@ Growth is full up to a total of **12 Ora**, half between 12 and 15, and a fifth 
 
 - The title screen is for players: begin a world, open a code from a coach or teacher, load a saved world, how to play. Nothing there needs a sign-in.
 - Below it, **Coach or teacher? Facilitator sign in** leads to the facilitator side. Once signed in, the facilitator area offers: write an exercise, copy the code for a sample, edit a copy of a sample, try a sample in their own world, send the hermit crab to their own world (for testing), and sign out.
+- **A demo world**: `samples/archie-first-year.json` is a made-up first-year undergraduate, Archie, with five islands (study, work, a club, their flat and their home town), eight reflections and two milestones, for coaches in higher education to load and show. `samples/README.md` describes it.
 - **The sign-in is a placeholder** (username `coach`, password `testing1`) to show where separate journeys would split. The details are in the page's code, the check happens in the browser, and nothing is sent anywhere. It protects nothing.
 
 ### The character
@@ -259,4 +260,5 @@ WASD or arrows to walk, Shift to run, Space to jump, mouse drag to look, scroll 
 - `src/world/`: the Three.js scene. `islandView.ts` draws one island and reacts to its Ora, `worldView.ts` owns everything and answers ground and collision queries, `builds.ts` makes each form, `avatar.ts` makes the character, `oraFlag.ts` is the flag at Home, `tapestryTable.ts` is the tapestry table, `crab.ts` makes the hermit crab, `rowboat.ts` makes the rowboat and runs a ride, `player.ts` is the character controller, `followCamera.ts`, `water.ts`, `scene.ts`, `input.ts`.
 - `src/ui/`: HUD, panels, the map, labels, wardrobe, the tapestry (`tapestry.ts`, which draws the linen and the cross-stitch motifs), Equilibrium (`matters.ts`), the hermit crab's card (`crab.ts`), the facilitator sign-in and area (`facilitator.ts`), title-screen flows and the exercise editor (`screens.ts`), in plain DOM.
 - `src/icons/`: the favicon (an island with a beacon crystal) as SVG, a 32px PNG and the Apple touch icon, and the Future, Referenced logo for the menu. The single-file build inlines them.
-- `tests/`: Vitest tests for the rules, labels, saves, exercise codes, exercise islands, suggested labels, equilibrium, the hermit crab and the tapestry, layout, stepping stones, jetties and boat routes.
+- `samples/`: the Archie demo world, and `scripts/make-archie.ts`, which rebuilds it through the rules.
+- `tests/`: Vitest tests for the rules, labels, saves, exercise codes, exercise islands, suggested labels, equilibrium, the hermit crab, the demo world and the tapestry, layout, stepping stones, jetties and boat routes.

@@ -87,7 +87,7 @@ export class Hud {
     const upkeep = upkeepOra(state);
     const free = freeOra(state);
     // One row: a swatch, the name, the amount, and a thin bar of its share of all the Ora.
-    const row = (name: string, value: number, swatch: string, bar: string) => `<div class="q ${value <= 0.001 ? 'zero' : ''}">
+    const row = (name: string, value: number, swatch: string, bar: string) => `<div class="q-row ${value <= 0.001 ? 'zero' : ''}">
         ${swatch}<span class="qn">${esc(name)}</span><span class="qv">${formatOra(value)}</span>
         <span class="qb"><span style="width:${((value / total) * 100).toFixed(1)}%;${bar}"></span></span>
       </div>`;
