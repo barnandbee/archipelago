@@ -60,6 +60,7 @@ This document records the decisions from the first interview and from feedback s
 | The Future, Referenced logo | At the foot of the menu, above the credit line, linking to www.futurereferenced.com. |
 | A crowded menu | The menu opens on eight tiles for the core things: Ora, Equilibrium, Map, Journal, Labels, Tapestry, Exercises, How to play. Saving, loading, going back to the title screen and deleting the world are under **Settings**. |
 | The Ora bar and the side panel overlap | The side panel is gone. The bar at the top has a small arrow; tapping the bar opens the details underneath: each quality by name with its Ora, then upkeep and free Ora. |
+| The wordmark | On the title screen, the dot on the i in “Archipelago” is a small gold beacon crystal, the same diamond as the top of each beacon (an octahedron stretched to 2:3), shaded in four facets. It floats gently unless the player has asked for reduced motion. Screen readers hear “Archipelago”. |
 | The happenstance hermit crab | Now and then, no more than once a day, a hermit crab turns up on one of the player's islands. It waits until the player finds it, then gives them one thing: a question to reflect on, a free build, a little Ora or a new extra to wear (tricorne, sunglasses or medallion). It stands for planned happenstance. |
 
 ## How it works now

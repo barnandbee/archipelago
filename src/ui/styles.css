@@ -200,6 +200,41 @@ kbd {
   letter-spacing: -0.01em;
   text-shadow: 0 4px 24px rgba(10, 40, 50, 0.35);
 }
+/* The dot on the i is a beacon crystal: an octahedron stretched to 2:3, lit from the top left.
+   The dotless i and the crystal share one grid cell, lined up on the text baseline, so the
+   crystal sits where the dot would be whichever font has loaded. */
+.wordmark > span {
+  white-space: nowrap;
+}
+.wordmark .gem-i {
+  display: inline-grid;
+  justify-items: center;
+  align-items: baseline;
+}
+.wordmark .gem-i > * {
+  grid-area: 1 / 1;
+}
+.wordmark .gem {
+  width: 0.18em;
+  height: 0.27em;
+  transform: translateY(-0.555em);
+  filter: drop-shadow(0 2px 6px rgba(10, 40, 50, 0.35));
+  animation: gem-float 3.2s ease-in-out infinite;
+}
+@keyframes gem-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -0.03em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wordmark .gem {
+    animation: none;
+  }
+}
 #title .tag {
   font-size: 18px;
   line-height: 1.45;
