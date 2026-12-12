@@ -40,3 +40,34 @@ describe('Archie, the first-year demo world', () => {
     expect(world.reflections).toHaveLength(8);
   });
 });
+
+describe('Pelly, the first-year who said yes to everything', () => {
+  const text = readFileSync('samples/pelly-first-year.json', 'utf8');
+  const raw = JSON.parse(text).world;
+  const world = parseWorld(text);
+  repairWorld(world);
+  const own = world.islands.filter((i) => !i.home);
+
+  it('loads with nothing repaired away', () => {
+    expect(world.characterName).toBe('Pelly');
+    expect(world.customQualityName).toBe('Freedom');
+    expect(JSON.parse(JSON.stringify(world))).toEqual(raw);
+  });
+
+  it('has broadly named islands, two milestones and its Ora spread thin', () => {
+    expect(own.map((i) => i.name)).toEqual(['Chemistry', 'Leadership', 'Hobbies', 'Community', 'Career/Work']);
+    expect(own.flatMap((i) => i.builds).filter((b) => b.milestone)).toHaveLength(2);
+    expect(freeOra(world)).toBeLessThan(0.5);
+    for (const island of own) for (const b of island.builds) expect(onPlateau(island, b.x, b.z, 0.9)).toBe(true);
+  });
+
+  it('shows Chemistry short of Ora and Leadership taking more than it matters', () => {
+    const chem = own.find((i) => i.name === 'Chemistry')!;
+    expect(chem.builds.filter((b) => !isBuildAwake(chem, b)).map((b) => b.label)).toEqual(['Tuesday study group']);
+    const eq = equilibrium(world);
+    expect(eq.status).toBe('off');
+    expect(eq.less).toEqual(['Chemistry']);
+    expect(eq.more).toEqual(['Leadership']);
+    expect(world.reflections).toHaveLength(8);
+  });
+});

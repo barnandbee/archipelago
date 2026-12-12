@@ -25,4 +25,27 @@
 
 When it loads, the game adds a little Ora for the days since 10 December, as it does for anyone coming back. On about half of days the hermit crab turns up too.
 
-**To rebuild it** after a change to the rules: `npx tsx scripts/make-archie.ts samples/archie-first-year.json`. `tests/samples.test.ts` checks that it still loads as it should.
+## Pelly, first-year who said yes to everything
+
+`pelly-first-year.json` is a second demo world, with islands named broadly rather than after particular places and groups. Pelly, Wrenfield University, Hollybrook Stables, Juniper the horse, Kestrel Lane Primary and Halden Pharma are made up.
+
+**Who Pelly is.** In the first term of a Chemistry degree at Wrenfield. Signed up for everything in freshers' week and is now first-year rep, on the netball second team, running a society's Instagram and volunteering at a primary school science club. Has ridden horses since they were eight. Started the world on 3 November 2026 and has played seven short sessions up to 9 December. Their own quality is Freedom.
+
+| Island | Feeds | Ora | Matters | What's there |
+| --- | --- | --- | --- | --- |
+| Chemistry | Curiosity, Craft | 1.5 | 5 dots | Spectroscopy finally clicked; Lab write-ups every week; Tuesday study group (asleep since Ora moved to Leadership) |
+| Leadership | Connection, Vitality | 4.5 | 4 dots | Said yes to everything in freshers' week; First-year rep, Chemistry Society; Netball: made the second team; Running the society Instagram |
+| Hobbies | Vitality, Freedom | 2 | 4 dots | Sunday rides on Juniper; Mucking out on Saturdays; milestone: *Rosette at the county show, age 15* |
+| Community | Connection, Purpose | 1.5 | 3 dots | Science club at Kestrel Lane Primary |
+| Career/Work | Purpose, Craft | 1.5 | 3 dots | Pharma or teaching?; Spring week application; milestone: *Work experience at a vet practice, Year 11* |
+
+- 13.65 Ora in all, 2.5 in upkeep and only 0.15 resting at Home: nearly everything is given out.
+- Equilibrium: **not in equilibrium yet**. Chemistry gets less than it matters; Leadership gets more.
+- Labels: *saying yes* (on three islands), *horses*, *teaching*.
+- Eight reflections in the journal and fourteen stitches in the tapestry. No exercises yet.
+
+**Things a coach might pick up on:** Chemistry being the island Pelly would protect but gives least to; the study group that went to sleep; saying yes as a thread across three islands; keeping the Instagram so as not to look as if they can't cope; teaching showing up on both Community and Career/Work; how little Ora is left for anything new.
+
+## Rebuilding them
+
+After a change to the rules: `npx tsx scripts/make-archie.ts samples/archie-first-year.json` and `npx tsx scripts/make-pelly.ts samples/pelly-first-year.json`. `tests/samples.test.ts` checks that both still load as they should.
