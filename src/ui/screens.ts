@@ -34,7 +34,7 @@ export function openOnboarding(onDone: (name: string, custom: string, appearance
         <div class="row end"><button class="btn" data-back>Back</button><button class="btn primary" data-next>Next</button></div>`;
       mountAppearanceEditor($('[data-editor]', body), look, (a) => (look = a));
     } else if (step === 2) {
-      setModalTitle('What matters');
+      setModalTitle('Your qualities');
       body.innerHTML = `
         <p class="lede">Five qualities are already here. Your islands will feed them.</p>
         <div class="chips">${QUALITIES.filter((q) => q.id !== 'custom')

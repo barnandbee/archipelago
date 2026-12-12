@@ -39,8 +39,8 @@ export function isFacilitator(): boolean {
 }
 
 /** Open the facilitator area, asking for the placeholder sign-in first if needed. */
-export function openFacilitator(playUrl: string, onTry: (pack: ExercisePack) => void, onChange?: () => void): void {
-  if (session) return openFacilitatorHome(playUrl, onTry, onChange);
+export function openFacilitator(playUrl: string, onTry: (pack: ExercisePack) => void, onChange?: () => void, onCrab?: () => void): void {
+  if (session) return openFacilitatorHome(playUrl, onTry, onChange, onCrab);
   const body = openModal({
     title: 'Facilitator sign in',
     html: `
@@ -60,7 +60,7 @@ export function openFacilitator(playUrl: string, onTry: (pack: ExercisePack) => 
     if (user === PLACEHOLDER_ACCOUNT.username && pass === PLACEHOLDER_ACCOUNT.password) {
       setSignedIn(user);
       onChange?.();
-      openFacilitatorHome(playUrl, onTry, onChange);
+      openFacilitatorHome(playUrl, onTry, onChange, onCrab);
     } else {
       const err = $('[data-err]', body);
       err.hidden = false;
@@ -69,7 +69,7 @@ export function openFacilitator(playUrl: string, onTry: (pack: ExercisePack) => 
   });
 }
 
-function openFacilitatorHome(playUrl: string, onTry: (pack: ExercisePack) => void, onChange?: () => void): void {
+function openFacilitatorHome(playUrl: string, onTry: (pack: ExercisePack) => void, onChange?: () => void, onCrab?: () => void): void {
   const sample = (pack: ExercisePack) => `<article class="pack">
       <header><b>${esc(pack.title)}</b></header>
       <p>${esc(pack.intro)}</p>
@@ -87,12 +87,22 @@ function openFacilitatorHome(playUrl: string, onTry: (pack: ExercisePack) => voi
       <p class="lede">Signed in as <b>${esc(session ?? '')}</b>. Write exercises for the people you work with and send them as a code or a link. They play them inside their own worlds; their answers stay on their devices.</p>
       <div class="row"><button class="btn primary" data-write>Write an exercise</button><button class="btn ghost" data-out>Sign out</button></div>
       <h3 class="sub">Sample exercises</h3>
-      ${SAMPLE_PACKS.map(sample).join('')}`,
+      ${SAMPLE_PACKS.map(sample).join('')}
+      ${
+        onCrab
+          ? `<h3 class="sub">The happenstance hermit crab</h3>
+      <p>Now and then, no more than once a day, a hermit crab turns up on one of a player’s islands and waits until they find it. It brings a question about chance, a free build, a little Ora or something to wear. This brings it to your own world now, so you can see what it does.</p>
+      <div class="row"><button class="btn small" data-crab>Send the hermit crab to my world</button></div>`
+          : ''
+      }`,
   });
   body.addEventListener('click', async (e) => {
     const el = e.target as HTMLElement;
     const find = (attr: string) => SAMPLE_PACKS.find((p) => p.id === el.closest<HTMLElement>(`[${attr}]`)?.getAttribute(attr));
-    if (el.closest('[data-write]')) openCoachAuthor(playUrl, onTry);
+    if (el.closest('[data-crab]')) {
+      closeModal();
+      onCrab?.();
+    } else if (el.closest('[data-write]')) openCoachAuthor(playUrl, onTry);
     else if (el.closest('[data-out]')) {
       setSignedIn(null);
       onChange?.();

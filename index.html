@@ -25,9 +25,12 @@
     <div id="hud" hidden>
       <div class="hud-top">
         <div class="who"><b></b><span class="where"></span></div>
-        <div class="ora-wrap" aria-label="Ora split by quality">
-          <div class="segs"></div>
-          <div class="ora-text"></div>
+        <div class="ora-wrap">
+          <button class="ora-toggle" data-act="details" aria-expanded="false" aria-controls="ora-details" aria-label="Ora split by quality. Show the details">
+            <span class="segs"></span>
+            <span class="ora-text"></span>
+          </button>
+          <div class="ora-details" id="ora-details" hidden></div>
         </div>
         <div class="hud-buttons">
           <button class="hb" data-act="ora">Ora <kbd>Tab</kbd></button>
@@ -36,7 +39,6 @@
           <button class="hb" data-act="menu">Menu <kbd>Esc</kbd></button>
         </div>
       </div>
-      <div class="qualities" aria-label="Qualities"></div>
       <div class="exercise" hidden></div>
       <div class="prompt" hidden></div>
       <div class="keys"><kbd>WASD</kbd> walk <kbd>Space</kbd> jump <kbd>Shift</kbd> run <span>Drag to look</span></div>

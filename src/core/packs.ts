@@ -30,8 +30,8 @@ export const STEP_TYPES: { type: StepType; label: string; hint: string }[] = [
   { type: 'allocate', label: 'Move Ora', hint: 'The player looks at how their Ora is split and adjusts it.' },
   {
     type: 'matters',
-    label: 'Weigh what matters',
-    hint: 'The player says how much each island matters to them and sees it beside where their Ora goes.',
+    label: 'Check equilibrium',
+    hint: 'The player says how much each island matters to them and sees it beside where their Ora goes, aiming for equilibrium.',
   },
   {
     type: 'island',

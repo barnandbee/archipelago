@@ -25,11 +25,14 @@ import {
   openRowboat,
   setAside,
 } from './ui/panels';
+import { openMatters } from './ui/matters';
 import { openMap } from './ui/map';
 import { isFacilitator, openFacilitator } from './ui/facilitator';
 import { openOnboarding } from './ui/screens';
 import { openTapestry } from './ui/tapestry';
 import { openWardrobe } from './ui/wardrobe';
+import { openCrab } from './ui/crab';
+import { checkCrab, summonCrab } from './core/crab';
 import { makeBuildMesh } from './world/builds';
 import { FollowCamera } from './world/followCamera';
 import { Input } from './world/input';
@@ -58,6 +61,8 @@ let pendingPack: ExercisePack | null = readPackFromUrl();
 let placement: { req: PlacementRequest; ghost: THREE.Group; valid: boolean; x: number; z: number; rot: number } | null = null;
 let ride: BoatRide | null = null;
 let standingOnHome = true;
+/** A coach asked to see the hermit crab: bring it once the world has loaded. */
+let pendingCrab = false;
 let saveTimer = 0;
 const rideBoat = makeRowboat();
 rideBoat.group.visible = false;
@@ -70,6 +75,7 @@ const footprintMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent
 
 const hud = new Hud({
   ora: () => mode === 'play' && !isModalOpen() && openOraPanel(ctx),
+  matters: () => mode === 'play' && !isModalOpen() && openMatters(ctx),
   map: () => mode === 'play' && !isModalOpen() && openMap(ctx),
   journal: () => mode === 'play' && !isModalOpen() && openJournal(ctx),
   menu: () => mode === 'play' && !isModalOpen() && openMenu(ctx),
@@ -243,7 +249,42 @@ function startPlay(next: WorldState, isNew: boolean): void {
   worldView.sync(state);
   hud.update(state);
   saveNow();
+
+  if (pendingCrab) {
+    pendingCrab = false;
+    if (summonCrab(state, now, Math.random, crabClear)) {
+      ctx.commit();
+      setTimeout(() => toast(`The hermit crab is on ${crabIslandName()}. Go and find it.`, 'info'), 900);
+    } else setTimeout(() => toast('The hermit crab needs an island of your own to visit. Raise one, then send it again.', 'warn'), 900);
+  } else if (state.crab) {
+    setTimeout(() => toast(`The hermit crab is still waiting on ${crabIslandName()}.`, 'info'), 2500);
+  }
+  // Not straight away: let the player arrive first.
+  setTimeout(crabTick, 15_000);
 }
+
+// ------------------------------------------------------------------ the hermit crab
+
+/** Somewhere clear of trees, builds and the beacon, for the crab to wait. */
+function crabClear(x: number, z: number): boolean {
+  return worldView.colliders().every((c) => Math.hypot(c.x - x, c.z - z) > c.r + 0.9);
+}
+
+function crabIslandName(): string | null {
+  const crab = state.crab;
+  return crab ? (state.islands.find((i) => i.id === crab.islandId)?.name ?? null) : null;
+}
+
+/** Give the hermit crab its chance to come. It comes at most once a day. */
+function crabTick(): void {
+  if (mode !== 'play') return;
+  const day = state.crabDay;
+  if (checkCrab(state, Date.now(), Math.random, crabClear)) {
+    ctx.commit();
+    toast(`A hermit crab has wandered onto ${crabIslandName()}. It will wait there until you find it.`, 'info');
+  } else if (state.crabDay !== day) saveSoon();
+}
+setInterval(crabTick, 30_000);
 
 function beginNewWorld(): void {
   openOnboarding(
@@ -301,6 +342,11 @@ $('#title').addEventListener('click', (e) => {
         else beginNewWorld();
       },
       updateFacilitatorButton,
+      () => {
+        if (!saved) return toast('Begin a world and raise an island first, then send the hermit crab.', 'warn');
+        pendingCrab = true;
+        startPlay(saved, false);
+      },
     );
   } else if (t === 'load') {
     openLoad((loaded) => {
@@ -389,7 +435,7 @@ function tryPlace(): void {
     const { reward } = placeBuild(
       state,
       req.islandId,
-      { form: req.form, label: req.label, story: req.story, x: placement.x, z: placement.z, rot: placement.rot, milestone: req.milestone, tags: req.tags },
+      { form: req.form, label: req.label, story: req.story, x: placement.x, z: placement.z, rot: placement.rot, milestone: req.milestone, gift: req.gift, tags: req.tags },
       now,
     );
     cancelPlacement(false);
@@ -482,7 +528,8 @@ input.on('interact', () => {
   else if (it.kind === 'jetty') {
     if (getIsland(state, it.islandId).home) openRowboat(ctx, it.islandId);
     else startRide(it.islandId, homeIsland(state).id);
-  } else if (it.kind === 'wardrobe') openWardrobe(state.appearance, (a) => ctx.setAppearance(a));
+  } else if (it.kind === 'wardrobe') openWardrobe(state.appearance, (a) => ctx.setAppearance(a), state.found);
+  else if (it.kind === 'crab') openCrab(ctx);
   else if (it.kind === 'flag') openOraPanel(ctx);
   else if (it.kind === 'tapestry') openTapestry(state);
   else openExercises(ctx);

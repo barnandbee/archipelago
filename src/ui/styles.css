@@ -102,6 +102,8 @@ kbd {
 .hb:focus-visible,
 .build-row:focus-visible,
 .tap-nav:focus-visible,
+.menu-tile:focus-visible,
+.maker:focus-visible,
 [role='tab']:focus-visible {
   outline: 3px solid var(--gold);
   outline-offset: 2px;
@@ -250,6 +252,9 @@ kbd {
   padding: 14px;
 }
 .hud-top {
+  /* Above the exercise card, so the Ora drop-down is never hidden under it. */
+  position: relative;
+  z-index: 2;
   display: grid;
   grid-template-columns: minmax(120px, 1fr) minmax(220px, 520px) minmax(120px, 1fr);
   gap: 14px;
@@ -278,11 +283,76 @@ kbd {
 .ora-wrap {
   background: var(--paper);
   border-radius: 14px;
-  padding: 9px 12px 7px;
   box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+.ora-toggle {
+  display: block;
+  width: 100%;
+  background: none;
+  border: 0;
+  border-radius: 14px;
+  padding: 9px 12px 7px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ora-toggle:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.caret {
+  width: 11px;
+  height: 8px;
+  margin-left: 5px;
+  vertical-align: 1px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.2s ease;
+}
+.details-open .caret {
+  transform: rotate(180deg);
+}
+.ora-details {
+  border-top: 1px solid var(--line);
+  padding: 10px 12px 12px;
+}
+.ora-details .q-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 16px;
+}
+.ora-details .q-list.rest {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+.ora-details .sw {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  display: inline-block;
+}
+.ora-details .sw.upkeep {
+  background: repeating-linear-gradient(-45deg, #c6bdab 0 3px, #ddd5c4 3px 6px);
+}
+.ora-details .sw.free {
+  background: repeating-linear-gradient(-45deg, #f7dfa0 0 3px, #f2d185 3px 6px);
+}
+.details-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
 }
 .segs {
   display: flex;
+  width: 100%;
   height: 16px;
   border-radius: 99px;
   overflow: hidden;
@@ -334,18 +404,6 @@ kbd {
   background: #fff;
 }
 
-.qualities {
-  position: absolute;
-  left: 14px;
-  top: 92px;
-  width: 200px;
-  background: var(--paper);
-  border-radius: 14px;
-  padding: 10px 12px;
-  box-shadow: var(--shadow);
-  display: grid;
-  gap: 5px;
-}
 .q {
   display: grid;
   grid-template-columns: 12px 1fr auto;
@@ -1125,6 +1183,87 @@ input[type='range'] {
 .menu-list .btn {
   text-align: left;
 }
+.menu-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.menu-tile {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  font: 15px/1.25 var(--ui);
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-bottom-width: 3px;
+  border-radius: 12px;
+  padding: 10px 12px;
+  min-height: 62px;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.15s ease;
+}
+.menu-tile:hover {
+  background: #f4f8f6;
+}
+.menu-tile:active {
+  transform: translateY(1px);
+}
+.menu-tile b {
+  font-weight: 800;
+  padding-right: 34px;
+}
+.menu-tile span {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.menu-tile kbd {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+}
+.menu-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 14px 0 0;
+}
+.menu-group h3 {
+  font: 600 16px/1.2 var(--display);
+  margin: 14px 0 4px;
+}
+.menu-group .muted {
+  margin: 0 0 8px;
+}
+.linkish.back {
+  color: var(--teal-dark);
+  font-weight: 700;
+  padding: 4px 0;
+}
+.made-by {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.made-by .credit {
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+}
+.maker {
+  display: inline-block;
+  border-radius: 6px;
+}
+.maker img {
+  display: block;
+  width: 240px;
+  max-width: 100%;
+  height: auto;
+  /* The logo has a white ground; this lets it sit on the paper colour. */
+  mix-blend-mode: multiply;
+}
 
 .help {
   display: grid;
@@ -1456,20 +1595,8 @@ input[type='range'] {
   .keys {
     display: none;
   }
-  .qualities {
-    top: auto;
-    bottom: 14px;
-    left: 14px;
-    width: 150px;
-    padding: 7px 10px;
-    gap: 1px;
-  }
-  .q {
-    font-size: 12px;
-    grid-template-rows: auto;
-  }
-  .q .qb {
-    display: none;
+  .ora-details .q-list {
+    gap: 4px 12px;
   }
   .exercise {
     top: 128px;
@@ -1553,6 +1680,9 @@ input[type='range'] {
 }
 .linkish:hover {
   color: #fde7b0;
+}
+.linkish.back:hover {
+  color: var(--teal);
 }
 .island-fields {
   background: #f7f3ea;
@@ -1780,8 +1910,34 @@ input[type='range'] {
   outline: 3px solid var(--gold);
   outline-offset: 2px;
 }
-.matters-headline {
-  margin: 4px 0 10px;
+.eq-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f4efe3;
+}
+.eq-status p {
+  margin: 0;
+}
+.eq-status[data-status='balanced'] {
+  background: #e3f1f3;
+}
+.eq-icon {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  fill: none;
+  stroke: #0089a8;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.eq-icon path:last-child {
+  fill: #b87800;
+  stroke: #b87800;
 }
 .db-legend {
   display: flex;
@@ -1869,4 +2025,21 @@ input[type='range'] {
 .db-legend .db-o {
   display: inline-block;
   box-shadow: none;
+}
+
+/* ------------------------------------------------------------ the hermit crab */
+
+.crab-question {
+  margin: 6px 0 10px;
+  padding: 10px 14px;
+  border-left: 4px solid #e0673f;
+  background: #fbf1e6;
+  border-radius: 0 10px 10px 0;
+  font: 600 17px/1.35 var(--display);
+}
+.crab-note {
+  margin-top: 12px;
+}
+.crab-line {
+  margin-top: 4px;
 }

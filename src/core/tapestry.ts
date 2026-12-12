@@ -2,7 +2,7 @@
 // they happen. It is a record, not a scoreboard: it only ever shows what has
 // happened, never what is still to come or how many there are.
 
-import { allRated } from './matters';
+import { allRated, inEquilibrium } from './matters';
 import { dayKey, freeOra, isVisiting, islandCount, regularBuildCount, buildCapacity } from './rules';
 import type { Build, Stitch, WorldState } from './types';
 
@@ -24,7 +24,9 @@ export type Motif =
   | 'tree'
   | 'drop'
   | 'visitor'
-  | 'scales';
+  | 'scales'
+  | 'balance'
+  | 'crab';
 
 export interface StitchDef {
   id: string;
@@ -338,8 +340,27 @@ export const STITCHES: StitchDef[] = [
     color: THREAD.gold,
     derive: (s) => (allRated(s) ? { at: Date.now() } : null),
   },
+  {
+    id: 'in-equilibrium',
+    title: 'In equilibrium',
+    line: 'Every island got about the share of your Ora that it matters to you.',
+    motif: 'balance',
+    color: THREAD.teal,
+    derive: (s) => (inEquilibrium(s) ? { at: Date.now() } : null),
+  },
   { id: 'first-row', title: 'First trip in the rowboat', line: 'You rowed out across the water.', motif: 'boat', color: THREAD.blue },
   { id: 'new-look', title: 'A change of clothes', line: 'You changed how you look at the wardrobe.', motif: 'shirt', color: THREAD.rose },
+  {
+    id: 'hermit-crab',
+    title: 'Met the hermit crab',
+    line: 'A hermit crab turned up with something you weren’t expecting.',
+    motif: 'crab',
+    color: THREAD.rust,
+    derive: (s) => {
+      const first = s.crabMeetings[0];
+      return first ? { at: first.at, detail: first.islandName } : null;
+    },
+  },
 ];
 
 export function stitchDef(id: string): StitchDef | undefined {

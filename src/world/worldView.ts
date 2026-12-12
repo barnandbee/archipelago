@@ -4,7 +4,8 @@ import { freeOra, getIsland, islandVitality, isVisiting } from '../core/rules';
 import { oraSplit } from '../core/split';
 import { tapestry } from '../core/tapestry';
 import { islandHeight, jettyTip, plateauRadius, stonesBetween, type Stone } from '../core/terrain';
-import type { WorldState } from '../core/types';
+import type { Island, WorldState } from '../core/types';
+import { makeCrab, type CrabModel } from './crab';
 import { IslandView, type Collider } from './islandView';
 import { mat, PALETTE } from './palette';
 
@@ -23,7 +24,8 @@ export type Interactable =
   | { kind: 'jetty'; islandId: string; x: number; z: number; range: number; label: string }
   | { kind: 'wardrobe'; x: number; z: number; range: number; label: string }
   | { kind: 'flag'; x: number; z: number; range: number; label: string }
-  | { kind: 'tapestry'; x: number; z: number; range: number; label: string };
+  | { kind: 'tapestry'; x: number; z: number; range: number; label: string }
+  | { kind: 'crab'; x: number; z: number; range: number; label: string };
 
 interface StoneSet {
   key: string;
@@ -46,6 +48,8 @@ export class WorldView {
   private colliderCache: Collider[] = [];
   private interactCache: Interactable[] = [];
   private stoneGeo = new THREE.CylinderGeometry(1, 1.15, 1, 7);
+  /** The hermit crab, while it waits on an island or scuttles off after being found. */
+  private crab: { model: CrabModel; key: string; island: Island; base: THREE.Vector3; side: THREE.Vector3; leaving: number } | null = null;
 
   constructor() {
     this.bottle = makeBottle();
@@ -99,7 +103,28 @@ export class WorldView {
       this.bottle.position.set(x, (islandHeight(home, x, z) ?? 0.5) + 0.15, z);
     }
 
+    this.syncCrab(state);
     this.rebuildCaches(state);
+  }
+
+  /** Show the hermit crab where it waits, or send it on its way once it has been found. */
+  private syncCrab(state: WorldState): void {
+    const c = state.crab;
+    const island = c ? state.islands.find((i) => i.id === c.islandId) : undefined;
+    const key = c && island ? `${c.islandId}:${c.x}:${c.z}:${c.arrivedAt}` : '';
+    if (this.crab && this.crab.key !== key && this.crab.leaving < 0) this.crab.leaving = 0;
+    if (!c || !island || (this.crab && this.crab.key === key)) return;
+    if (this.crab) this.group.remove(this.crab.model.group);
+    const model = makeCrab();
+    const x = island.x + c.x;
+    const z = island.z + c.z;
+    const base = new THREE.Vector3(x, islandHeight(island, x, z) ?? 1.2, z);
+    // Face the beacon, and scuttle from side to side.
+    const facing = Math.atan2(island.x - x, island.z - z);
+    model.group.rotation.y = facing;
+    model.group.position.copy(base);
+    this.group.add(model.group);
+    this.crab = { model, key, island, base, side: new THREE.Vector3(Math.cos(facing), 0, -Math.sin(facing)), leaving: -1 };
   }
 
   update(dt: number, t: number, cam?: THREE.Vector3): void {
@@ -117,6 +142,40 @@ export class WorldView {
       this.bottle.rotation.z = Math.sin(t * 1.6) * 0.25;
       this.bottle.children[0].position.y = 0.05 + Math.sin(t * 2) * 0.04;
     }
+    if (this.crab) this.updateCrab(dt, t);
+  }
+
+  private updateCrab(dt: number, t: number): void {
+    const crab = this.crab!;
+    const { model, island, base, side } = crab;
+    if (crab.leaving >= 0) {
+      // Found: it scuttles off sideways, shrinking into the grass.
+      crab.leaving += dt;
+      const k = Math.min(1, crab.leaving / 1.3);
+      model.group.position.addScaledVector(side, dt * 2.2);
+      model.group.scale.setScalar(1.6 * (1 - k));
+      for (const leg of model.legs) leg.rotation.x = Math.sin(t * 30 + leg.position.z * 20) * 0.5;
+      model.glint.visible = false;
+      if (k >= 1) {
+        this.group.remove(model.group);
+        this.crab = null;
+      }
+      return;
+    }
+    // A slow scuttle from side to side, with pauses at either end.
+    const phase = t * 0.55;
+    const along = Math.sin(phase) * 0.6;
+    const speed = Math.abs(Math.cos(phase));
+    const x = base.x + side.x * along;
+    const z = base.z + side.z * along;
+    // Ride the island up if it is still rising out of the water.
+    const rise = this.islands.get(island.id)?.riseOffset ?? 0;
+    model.group.position.set(x, (islandHeight(island, x, z) ?? base.y) + rise, z);
+    for (const leg of model.legs) leg.rotation.x = Math.sin(t * 18 + leg.position.z * 25) * 0.45 * speed;
+    model.claws.forEach((claw, i) => (claw.rotation.x = -0.15 + Math.sin(t * 2.4 + i * 1.7) * 0.22));
+    model.body.position.y = Math.abs(Math.sin(t * 9)) * 0.02 * speed;
+    model.glint.position.y = 1.35 + Math.sin(t * 2) * 0.07;
+    model.glint.rotation.y += dt * 1.6;
   }
 
   fadeOccluders(cam: THREE.Vector3, target: THREE.Vector3): void {
@@ -241,6 +300,9 @@ export class WorldView {
     if (home && f) items.push({ kind: 'flag', x: home.x + f.x, z: home.z + f.z, range: 2.0, label: 'See how your Ora is split' });
     const tb = homeView?.tablePosition();
     if (home && tb) items.push({ kind: 'tapestry', x: home.x + tb.x, z: home.z + tb.z, range: 2.6, label: 'Look at your tapestry' });
+    if (this.crab && this.crab.leaving < 0) {
+      items.push({ kind: 'crab', x: this.crab.base.x, z: this.crab.base.z, range: 2.6, label: 'See what the hermit crab has brought' });
+    }
     this.interactCache = items;
   }
 

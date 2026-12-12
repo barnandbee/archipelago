@@ -98,6 +98,11 @@ export function createWorld(
     lastVisit: now,
     createdAt: now,
     stitches: [],
+    crab: null,
+    crabDay: '',
+    crabMeetings: [],
+    giftBuilds: 0,
+    found: [],
   };
 }
 
@@ -177,17 +182,18 @@ export function buildCapacity(island: Island, oraValue = island.ora): number {
   return FREE_BUILDS + Math.floor(oraValue + 1e-6);
 }
 
+/** Builds that take space on an island: not milestones, and not gifts from the hermit crab. */
 function regularBuilds(island: Island): Build[] {
-  return island.builds.filter((b) => !b.milestone);
+  return island.builds.filter((b) => !b.milestone && !b.gift);
 }
 
 export function regularBuildCount(island: Island): number {
   return regularBuilds(island).length;
 }
 
-/** Builds are held awake in the order they were made. Milestones never sleep. */
+/** Builds are held awake in the order they were made. Milestones and gifts never sleep. */
 export function isBuildAwake(island: Island, build: Build): boolean {
-  if (build.milestone) return true;
+  if (build.milestone || build.gift) return true;
   const index = regularBuilds(island).findIndex((b) => b.id === build.id);
   return index >= 0 && index < buildCapacity(island);
 }
@@ -366,7 +372,7 @@ export function updateIsland(state: WorldState, islandId: string, input: { name:
 export function placeBuild(
   state: WorldState,
   islandId: string,
-  input: { form: FormId; label: string; story: string; x: number; z: number; rot: number; milestone?: boolean; tags?: string[] },
+  input: { form: FormId; label: string; story: string; x: number; z: number; rot: number; milestone?: boolean; gift?: boolean; tags?: string[] },
   now: number,
 ): { build: Build; reward: number } {
   const island = getIsland(state, islandId);
@@ -374,7 +380,9 @@ export function placeBuild(
   if (island.coach?.leaving) throw new Error(`${island.name} is leaving now its exercise has ended.`);
   const label = input.label.trim().replace(/\s+/g, ' ').slice(0, 60);
   if (!label) throw new Error('Give it a name, so you know what it stands for.');
-  if (!input.milestone && !canBuild(island)) {
+  const gift = !input.milestone && !!input.gift;
+  if (gift && state.giftBuilds < 1) throw new Error('There is no gift from the hermit crab to place.');
+  if (!input.milestone && !gift && !canBuild(island)) {
     throw new Error(`${island.name} needs more Ora to hold another build.`);
   }
   const build: Build = {
@@ -387,9 +395,11 @@ export function placeBuild(
     rot: round2(input.rot),
     createdAt: now,
     milestone: input.milestone || undefined,
+    gift: gift || undefined,
     tags: (input.tags ?? []).filter((t, i, all) => all.indexOf(t) === i && state.tags.some((x) => x.id === t)).slice(0, 4),
   };
   island.builds.push(build);
+  if (gift) state.giftBuilds -= 1;
   let reward = 0;
   if (input.milestone) {
     reward = grantOra(state, milestoneRewardAvailable(state, now), 'milestone', `Milestone: ${label}`, now);
@@ -422,6 +432,8 @@ export function releaseIsland(state: WorldState, islandId: string, note: string,
     if (other.parentId === island.id) other.parentId = island.parentId ?? 'home';
   }
   state.islands = state.islands.filter((i) => i.id !== island.id);
+  // A hermit crab waiting there goes with it.
+  if (state.crab?.islandId === island.id) state.crab = null;
   state.releasedIslands.push({
     id: island.id,
     name: island.name,

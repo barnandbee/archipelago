@@ -1,7 +1,8 @@
-// What matters, set against where the Ora goes. The player says how much each
-// island matters to them (1 to 5). Each island's share of that is compared
-// with its share of the Ora given to islands, so gaps show: an island that
-// matters a lot but gets little, or one that takes more than it matters.
+// Equilibrium: what matters, set against where the Ora goes. The player says how
+// much each island matters to them (1 to 5). Each island's share of that is
+// compared with its share of the Ora given to islands, so gaps show: an island
+// that matters a lot but gets little, or one that takes more than it matters.
+// The aim is equilibrium: every island rated and every gap about right.
 
 import { isVisiting } from './rules';
 import type { Island, WorldState } from './types';
@@ -64,4 +65,42 @@ export function mattersSummary(state: WorldState): string {
     .filter((i) => i.matters !== undefined)
     .map((i) => `${i.name} ${i.matters}`)
     .join(', ');
+}
+
+export type EquilibriumStatus =
+  /** No islands to weigh yet. */
+  | 'none'
+  /** Islands, but none rated. */
+  | 'unrated'
+  /** Some islands rated, some not. */
+  | 'partial'
+  /** Every island rated and every gap about right. */
+  | 'balanced'
+  /** Every island rated, with at least one gap. */
+  | 'off';
+
+export interface Equilibrium {
+  status: EquilibriumStatus;
+  less: string[];
+  more: string[];
+  unrated: string[];
+}
+
+/** Where the player stands against the aim of equilibrium. */
+export function equilibrium(state: WorldState): Equilibrium {
+  const rows = mattersRows(state);
+  const less = rows.filter((r) => r.gap === 'less').map((r) => r.island.name);
+  const more = rows.filter((r) => r.gap === 'more').map((r) => r.island.name);
+  const unrated = rows.filter((r) => r.gap === null).map((r) => r.island.name);
+  let status: EquilibriumStatus;
+  if (!rows.length) status = 'none';
+  else if (unrated.length === rows.length) status = 'unrated';
+  else if (unrated.length) status = 'partial';
+  else status = less.length || more.length ? 'off' : 'balanced';
+  return { status, less, more, unrated };
+}
+
+/** In equilibrium with at least two islands, so it means something. */
+export function inEquilibrium(state: WorldState): boolean {
+  return weighedIslands(state).length >= 2 && equilibrium(state).status === 'balanced';
 }

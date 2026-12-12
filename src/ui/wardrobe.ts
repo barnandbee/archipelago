@@ -2,8 +2,8 @@
 // on Home. A small turning preview shows the result.
 
 import * as THREE from 'three';
-import { ACCESSORIES, HAIR_COLORS, HAIR_STYLES, OUTFIT_COLORS, OUTFITS, SKIN_TONES } from '../core/appearance';
-import type { Appearance } from '../core/types';
+import { availableAccessories, HAIR_COLORS, HAIR_STYLES, OUTFIT_COLORS, OUTFITS, SKIN_TONES } from '../core/appearance';
+import type { Accessory, Appearance } from '../core/types';
 import { makeAvatar } from '../world/avatar';
 import { $$, closeModal, esc, openModal } from './dom';
 
@@ -76,7 +76,12 @@ const choices = (key: keyof Appearance, list: { id: string; name: string }[], cu
  * The appearance editor, rendered into a container. Returns a function that
  * reads the current choice.
  */
-export function mountAppearanceEditor(root: HTMLElement, initial: Appearance, onChange?: (a: Appearance) => void): () => Appearance {
+export function mountAppearanceEditor(
+  root: HTMLElement,
+  initial: Appearance,
+  onChange?: (a: Appearance) => void,
+  found: readonly Accessory[] = [],
+): () => Appearance {
   const a: Appearance = { ...initial };
   root.innerHTML = `
     <div class="wardrobe">
@@ -85,7 +90,7 @@ export function mountAppearanceEditor(root: HTMLElement, initial: Appearance, on
         <div class="opt"><span>Skin</span>${swatches('skin', SKIN_TONES, a.skin, 'Skin tone')}</div>
         <div class="opt"><span>Hair</span>${choices('hair', HAIR_STYLES, a.hair, 'Hair style')}${swatches('hairColor', HAIR_COLORS, a.hairColor, 'Hair colour')}</div>
         <div class="opt"><span>Clothes</span>${choices('outfit', OUTFITS, a.outfit, 'Clothes')}${swatches('outfitColor', OUTFIT_COLORS, a.outfitColor, 'Clothes colour')}</div>
-        <div class="opt"><span>Extra</span>${choices('accessory', ACCESSORIES, a.accessory, 'Extra')}</div>
+        <div class="opt"><span>Extra</span>${choices('accessory', availableAccessories(found), a.accessory, 'Extra')}</div>
       </div>
     </div>`;
   const show = startPreview(root.querySelector('canvas')!);
@@ -108,15 +113,15 @@ export function mountAppearanceEditor(root: HTMLElement, initial: Appearance, on
 }
 
 /** The wardrobe at Home. */
-export function openWardrobe(current: Appearance, onSave: (a: Appearance) => void): void {
+export function openWardrobe(current: Appearance, onSave: (a: Appearance) => void, found: readonly Accessory[] = []): void {
   const body = openModal({
     title: 'Wardrobe',
     wide: true,
-    html: `<p class="lede">Change how you look. Nothing here affects your Ora.</p>
+    html: `<p class="lede">Change how you look. Nothing here affects your Ora.${found.length ? ' Things the hermit crab brought are here too.' : ''}</p>
       <div data-editor></div>
       <div class="row end"><button class="btn" data-cancel>Keep as I was</button><button class="btn primary" data-save>Wear this</button></div>`,
   });
-  const read = mountAppearanceEditor(body.querySelector<HTMLElement>('[data-editor]')!, current);
+  const read = mountAppearanceEditor(body.querySelector<HTMLElement>('[data-editor]')!, current, undefined, found);
   body.querySelector('[data-cancel]')!.addEventListener('click', () => closeModal());
   body.querySelector('[data-save]')!.addEventListener('click', () => {
     onSave(read());

@@ -56,6 +56,11 @@ This document records the decisions from the first interview and from feedback s
 | Builds and Ora | The first build on every island is free: an island holds one build, plus one for each whole Ora. Milestones stay free. |
 | Comparing islands | **What matters**: the player gives each island 1 to 5 dots for how much it matters, and sees each island's share of that beside its share of the Ora. |
 | Community and the people around the player | Not yet. To think about alongside new coach exercises. |
+| An aim for What matters | It is now **Equilibrium**. The aim is for Ora to go roughly where what matters is. The panel says whether the player is in equilibrium, and there is a stitch for it. A gap is still described as worth noticing, not as a failure. |
+| The Future, Referenced logo | At the foot of the menu, above the credit line, linking to www.futurereferenced.com. |
+| A crowded menu | The menu opens on eight tiles for the core things: Ora, Equilibrium, Map, Journal, Labels, Tapestry, Exercises, How to play. Saving, loading, going back to the title screen and deleting the world are under **Settings**. |
+| The Ora bar and the side panel overlap | The side panel is gone. The bar at the top has a small arrow; tapping the bar opens the details underneath: each quality by name with its Ora, then upkeep and free Ora. |
+| The happenstance hermit crab | Now and then, no more than once a day, a hermit crab turns up on one of the player's islands. It waits until the player finds it, then gives them one thing: a question to reflect on, a free build, a little Ora or a new extra to wear (tricorne, sunglasses or medallion). It stands for planned happenstance. |
 
 ## How it works now
 
@@ -67,6 +72,7 @@ This document records the decisions from the first interview and from feedback s
 - Ora moves in steps of **0.5**.
 - **Upkeep**: every island beyond Home costs **0.5 Ora** just to keep it going. Upkeep comes out of the total before anything else, so five islands cost 2.5 Ora before any of them has Ora of its own. Raising an island needs 0.5 free for its upkeep.
 - The HUD's top bar is the "health bar": the total Ora, split into the colours of the qualities it currently feeds, then upkeep (grey hatching), then free Ora (gold stripes).
+- **The details**: tapping the bar (it has a small arrow) opens a panel underneath it. It lists each quality by name with its Ora and a small bar for its share, then upkeep (with the number of islands) and free Ora at Home. Underneath are a link to Equilibrium, saying where the player stands, and Move Ora. The panel stays open or closed the next time the game is opened.
 - **The flag at Home** flies the same split as bands from the pole outward. It redraws whenever Ora moves. Using the flag opens the Ora panel.
 
 ### Islands
@@ -89,6 +95,7 @@ This document records the decisions from the first interview and from feedback s
 
 - Fixed: **Craft, Connection, Curiosity, Vitality, Purpose**, plus one the player names during setup (for example Play, Faith, Adventure).
 - Each island splits its Ora evenly across the qualities it feeds. A quality's value is the sum of those shares.
+- The values are listed in the details under the Ora bar.
 
 ### Builds
 
@@ -98,6 +105,7 @@ This document records the decisions from the first interview and from feedback s
 - **An island holds one build, plus one for each whole Ora.** So a new island can have something on it straight away. Builds stay awake in the order they were made. When Ora leaves, the newest ones go dormant: grey and still. Nothing is lost, and giving the Ora back wakes them.
 - **Milestones** are posts for things that happened, wound with ribbons in the island's quality colours (gold and cream on an island that feeds none), with streamers at the top. They never go dormant and take no build space.
 - **Release with gratitude** takes a build off its island and keeps it, with an optional note, in the Driftwood section of the journal.
+- **Gift builds** come from the hermit crab. A gift can go on any of the player's islands, even a full one: it takes no room and never goes dormant. A small cluster of shells sits beside it, and its details say it is a gift.
 
 ### How Ora grows
 
@@ -109,6 +117,8 @@ Growth is full up to a total of **12 Ora**, half between 12 and 15, and a fifth 
 | Milestone | +0.5 | First 2 each day. |
 | Finishing a coach exercise | Set by the coach: 0.5, 1, 1.5 or 2 | Once per exercise. |
 | Coming back | +0.1 per full day away | Up to 0.5. No penalty for staying away. |
+| The hermit crab's Ora | +0.3 | When the crab brings Ora. |
+| The hermit crab's question | +0.2 | When the player answers it. Outside the 3-a-day limit for reflections. |
 
 ### Coach exercise packs
 
@@ -119,7 +129,7 @@ Growth is full up to a total of **12 Ora**, half between 12 and 15, and a fifth 
 - Two built-in samples let anyone try the mode: "Where the light points" and "Procrastination Island". Journal → Exercises has a Try button for any sample not yet opened.
 - A running exercise can be **set aside** (it waits in the journal) or **stopped** (it goes back to the bottle on the shore and any temporary island leaves).
 - A **Build** or **Mark a milestone** step can suggest a label (up to 24 characters). In the player's build form it shows ticked, with a dashed outline if they don't have that label yet, and a line saying the exercise suggests it. It is only made in their world if they keep it ticked. Procrastination Island suggests "putting off" for its build.
-- A **Weigh what matters** step opens What matters and completes when every island has been rated and the player presses Done.
+- A **Check equilibrium** step opens Equilibrium and completes when every island has been rated and the player presses Done.
 
 ### Islands from exercises
 
@@ -158,33 +168,66 @@ Growth is full up to a total of **12 Ora**, half between 12 and 15, and a fifth 
 | First trip in the rowboat | The first boat ride. |
 | A change of clothes | The first change at the wardrobe. |
 | Weighed what matters | Every island has been given dots for how much it matters. |
+| In equilibrium | At least two islands rated, and each one's share of the Ora within 8 points of its share of what matters. |
+| Met the hermit crab | The first time the player finds the crab. |
 
-### What matters
+### Equilibrium
 
-- Each of the player's own islands (not Home, not temporary ones) can be given 1 to 5 dots for how much it matters. Tapping the current number again clears it. The dots are in each island's menu and in What matters.
-- **What matters** (Menu → What matters, or Compare with what matters in the Ora panel) lists the islands. For each one a line shows two marks on the same 0% to 100% scale: a ring for its share of what matters (its dots out of all the dots) and a filled dot for its share of the Ora given to islands. A line joins the two, so a long line is a big gap.
-- Underneath, in words: its two shares, its Ora, and **Gets less than it matters**, **Gets more than it matters** or **About right** (within 8 points). A line at the top names the islands with gaps. Free Ora at Home is left out and the panel says how much.
-- It does not judge. The panel says a gap is worth noticing, not a mistake.
+- **The aim is equilibrium**: Ora going roughly where what matters to the player is.
+- Each of the player's own islands (not Home, not temporary ones) can be given 1 to 5 dots for how much it matters. Tapping the current number again clears it. The dots are in each island's menu and in the Equilibrium panel.
+- **Equilibrium** (the Equilibrium tile in the menu, Check your equilibrium in the Ora panel, or the link in the Ora details) lists the islands. For each one a line shows two marks on the same 0% to 100% scale: a ring for its share of what matters (its dots out of all the dots) and a filled dot for its share of the Ora given to islands. A line joins the two, so a long line is a big gap.
+- Underneath, in words: its two shares, its Ora, and **Gets less than it matters**, **Gets more than it matters** or **About right** (within 8 points). Free Ora at Home is left out and the panel says how much.
+- At the top, a small balance (level or tipped) and a line saying where the player stands:
+  - no island rated yet: give each island a few dots;
+  - some rated: rate every island to see whether you are in equilibrium, with any gaps so far;
+  - all rated, no gaps: **In equilibrium**;
+  - all rated, with gaps: **Not in equilibrium yet**, naming the islands that get less or more than they matter.
+- The menu tile and the Ora details show the same in a few words ("Rate your islands", "In equilibrium", "2 islands off balance").
+- It does not judge. The panel says a gap is worth noticing, not a mistake, and that some seasons need more of one thing.
 - Colours: sea blue `#0089a8` for what matters, a darker Ora gold `#b87800` for the Ora, both checked for colour-blind separation and contrast on the panel. The ring and dot also differ in shape, and every figure is written out.
+
+### The happenstance hermit crab
+
+- **Planned happenstance** (Mitchell, Levin and Krumboltz) says chance events shape every career, and that curiosity, persistence, flexibility, optimism and taking a risk help people make something of them. The crab is that idea in the world: something unplanned turns up, and it only counts if the player goes and finds it.
+- **When it comes**: once a day the game rolls for the crab, with an even chance. The roll is fixed for that world and day, so reloading the page doesn't roll again. It is checked 15 seconds after play starts and every 30 seconds after that, so a player who keeps the game open past midnight can meet it the next day. It never comes more than once a day, and not while one is already waiting. A world with no islands of its own doesn't use up the day.
+- **Where**: one of the player's own islands (never Home, never an island from an exercise that will leave), on open grass away from builds, trees and the jetty. A message says which island. The map shows it as a shell with a gold dot, and the map's info line says where it is waiting. When the game opens with a crab still waiting, a message says where.
+- **It waits** until the player walks up to it and uses it. It doesn't leave on its own. If its island is let go, it goes too.
+- **What it looks like**: a coral crab with a spiral shell in cream and peach, eyes on stalks, one big claw, a gold glint above the shell (with its own small light) so it can be spotted from across the water. It scuttles slowly from side to side, facing the island's beacon. Once found, it scuttles off sideways and shrinks into the grass.
+- **What it brings**, chosen when it arrives (roughly: a question 30%, a build 25%, Ora 25%, an extra 20%):
+  - **A question** drawn from planned happenstance, naming the skill it is about (chance, curiosity, persistence, flexibility, optimism, taking a risk). There are ten, and the crab prefers ones the player hasn't answered. The answer goes in the journal like any reflection and earns +0.2 Ora outside the daily limit. "Not now" leaves the crab where it is.
+  - **A free build** (see Gift builds above). The player can place it straight away on the crab's island or keep it for later: each island's menu then offers "Place the hermit crab's gift".
+  - **A little Ora**: +0.3, slowed by the growth bands like any reward.
+  - **An extra to wear**: a tricorne, sunglasses or a medallion. Each can only be found once; when all three are found, the crab stops bringing extras. "Wear it now" puts it on; otherwise it waits in the wardrobe.
+- Each meeting is kept (when, which gift, which island), and the first one adds a stitch to the tapestry.
+- **For testing**: the facilitator area has "Send the hermit crab to my world". It sends the crab the next time the player's world opens, whatever the day.
 
 ### Facilitators
 
 - The title screen is for players: begin a world, open a code from a coach or teacher, load a saved world, how to play. Nothing there needs a sign-in.
-- Below it, **Coach or teacher? Facilitator sign in** leads to the facilitator side. Once signed in, the facilitator area offers: write an exercise, copy the code for a sample, edit a copy of a sample, try a sample in their own world, and sign out.
+- Below it, **Coach or teacher? Facilitator sign in** leads to the facilitator side. Once signed in, the facilitator area offers: write an exercise, copy the code for a sample, edit a copy of a sample, try a sample in their own world, send the hermit crab to their own world (for testing), and sign out.
 - **The sign-in is a placeholder** (username `coach`, password `testing1`) to show where separate journeys would split. The details are in the page's code, the check happens in the browser, and nothing is sent anywhere. It protects nothing.
 
 ### The character
 
 - A simple person with a few choices: 6 skin tones, 5 hairstyles (Short, Bob, Bun, Curls, Close crop), 6 hair colours, 4 outfits (Cloak, Jacket, Overalls, Jumper), 8 outfit colours, and one extra (Scarf, Hat, Glasses, Backpack or nothing).
+- Three more extras can only be found, from the hermit crab: a navy **tricorne** with gold trim, **sunglasses**, and a gold **medallion** with a red stone. Once found, they are in the wardrobe for good.
 - Chosen during setup. The wardrobe on Home changes it at any time.
+
+### The menu
+
+- Esc or the Menu button opens it. The main view is eight tiles, each with a line saying what it is and its key where it has one: **Ora** (Tab), **Equilibrium** (with where the player stands), **Map** (M), **Journal** (J), **Labels**, **Tapestry**, **Exercises**, **How to play**.
+- Underneath: **Settings ›** and Back to the archipelago.
+- At the foot: the Future, Referenced logo, linking to www.futurereferenced.com, and the line saying Archipelago is made by barnaby@futurereferenced.com.
+- **Settings** has a way back to the menu and two groups: **Saving** (a note on whether the browser is saving, Save a copy, Load a saved world) and **Leaving** (Back to the title screen, Delete this world).
 
 ### Saving and privacy
 
 - The world saves automatically in the browser (`localStorage`). Nothing leaves the device.
-- Menu → Save a copy gives the whole world as text (Copy or Download). Load a saved world restores it on any device.
+- Menu → Settings → Save a copy gives the whole world as text (Copy or Download). Load a saved world (in the same place) restores it on any device.
 - If the browser blocks storage, the game says so and asks the player to save a copy.
 - The facilitator sign-in is remembered in the same browser until they sign out.
 - Older saves load with the new rules: island Ora is rounded down to half steps, and if upkeep pushes the total over, the fullest islands give back 0.5 at a time.
+- A save keeps the hermit crab if one is waiting, the day it last rolled, the meetings, gift builds not yet placed and extras found. A crab whose island has gone is dropped on load.
 
 ### Controls
 
@@ -205,13 +248,14 @@ WASD or arrows to walk, Shift to run, Space to jump, mouse drag to look, scroll 
 11. **Real accounts.** What should facilitators (and players, if anyone) sign in for: keeping exercises, seeing who has opened them, a shared view of answers? That needs a server and a privacy policy.
 12. **Exercise islands.** Should a temporary island be visitable again from the journal after it leaves, and can a coach give an island a build or a prompt of its own?
 13. **Community.** The social side of the systems theory framework (family, peers, mentors, community) only shows up through the coach so far. Should people appear in the world: figures the player places, or visitors who arrive by boat?
-14. **What matters over time.** Should ratings be kept with a date, so the player can see how what matters, and the gap, has changed? Should the map be able to show it?
+14. **Equilibrium over time.** Should ratings be kept with a date, so the player can see how what matters, and the gap, has changed? Should the map be able to show it?
 15. **Coach exercise ideas.** Steps such as "build this many builds" or "give this island at least 2 Ora", which the game could check.
+16. **The hermit crab.** Is an even chance each day about right, or should it come less often so it stays a surprise? Should coaches be able to give it their own questions, or send it with a prompt? What other things could it bring (more extras, a build only it has, a hint about an island that has been quiet)?
 
 ## Code map
 
-- `src/core/`: rules with no rendering. `rules.ts` (Ora, upkeep, islands, builds, growth), `split.ts` (the Ora split shown by the bar and the flag), `tags.ts` (labels), `appearance.ts` (character options), `look.ts` (seeded island looks), `route.ts` (rowboat routes), `packs.ts` (exercise codes, progress, samples and exercise islands), `tapestry.ts` (stitches and when they happen), `matters.ts` (how much each island matters beside its Ora), `terrain.ts` and `layout.ts` (island shapes, slots, stepping stones, jetties), `save.ts` (load, save, import with repair), `forms.ts`, `qualities.ts`, `prompts.ts`.
-- `src/world/`: the Three.js scene. `islandView.ts` draws one island and reacts to its Ora, `worldView.ts` owns everything and answers ground and collision queries, `builds.ts` makes each form, `avatar.ts` makes the character, `oraFlag.ts` is the flag at Home, `tapestryTable.ts` is the tapestry table, `rowboat.ts` makes the rowboat and runs a ride, `player.ts` is the character controller, `followCamera.ts`, `water.ts`, `scene.ts`, `input.ts`.
-- `src/ui/`: HUD, panels, the map, labels, wardrobe, the tapestry (`tapestry.ts`, which draws the linen and the cross-stitch motifs), What matters (`matters.ts`), the facilitator sign-in and area (`facilitator.ts`), title-screen flows and the exercise editor (`screens.ts`), in plain DOM.
-- `src/icons/`: the favicon (an island with a beacon crystal) as SVG, a 32px PNG and the Apple touch icon. The single-file build inlines them.
-- `tests/`: Vitest tests for the rules, labels, saves, exercise codes, exercise islands, suggested labels, what matters and the tapestry, layout, stepping stones, jetties and boat routes.
+- `src/core/`: rules with no rendering. `rules.ts` (Ora, upkeep, islands, builds, growth), `split.ts` (the Ora split shown by the bar and the flag), `tags.ts` (labels), `appearance.ts` (character options), `look.ts` (seeded island looks), `route.ts` (rowboat routes), `packs.ts` (exercise codes, progress, samples and exercise islands), `tapestry.ts` (stitches and when they happen), `matters.ts` (how much each island matters beside its Ora, and equilibrium), `crab.ts` (when the hermit crab comes, where it waits and what it brings), `terrain.ts` and `layout.ts` (island shapes, slots, stepping stones, jetties), `save.ts` (load, save, import with repair), `forms.ts`, `qualities.ts`, `prompts.ts`.
+- `src/world/`: the Three.js scene. `islandView.ts` draws one island and reacts to its Ora, `worldView.ts` owns everything and answers ground and collision queries, `builds.ts` makes each form, `avatar.ts` makes the character, `oraFlag.ts` is the flag at Home, `tapestryTable.ts` is the tapestry table, `crab.ts` makes the hermit crab, `rowboat.ts` makes the rowboat and runs a ride, `player.ts` is the character controller, `followCamera.ts`, `water.ts`, `scene.ts`, `input.ts`.
+- `src/ui/`: HUD, panels, the map, labels, wardrobe, the tapestry (`tapestry.ts`, which draws the linen and the cross-stitch motifs), Equilibrium (`matters.ts`), the hermit crab's card (`crab.ts`), the facilitator sign-in and area (`facilitator.ts`), title-screen flows and the exercise editor (`screens.ts`), in plain DOM.
+- `src/icons/`: the favicon (an island with a beacon crystal) as SVG, a 32px PNG and the Apple touch icon, and the Future, Referenced logo for the menu. The single-file build inlines them.
+- `tests/`: Vitest tests for the rules, labels, saves, exercise codes, exercise islands, suggested labels, equilibrium, the hermit crab and the tapestry, layout, stepping stones, jetties and boat routes.

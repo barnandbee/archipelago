@@ -25,13 +25,26 @@ export const OUTFITS: { id: OutfitStyle; name: string }[] = [
 
 export const OUTFIT_COLORS = ['#d9714e', '#e2a03f', '#7dbf5e', '#3f8f8a', '#4f7fc4', '#8c7bd9', '#c4607a', '#6b6f78'];
 
-export const ACCESSORIES: { id: Accessory; name: string }[] = [
+/** Extras. The ones marked `found` only come from the hermit crab, and show once found. */
+export const ACCESSORIES: { id: Accessory; name: string; found?: true }[] = [
   { id: 'scarf', name: 'Scarf' },
   { id: 'hat', name: 'Hat' },
   { id: 'glasses', name: 'Glasses' },
   { id: 'pack', name: 'Backpack' },
+  { id: 'tricorne', name: 'Tricorne', found: true },
+  { id: 'sunglasses', name: 'Sunglasses', found: true },
+  { id: 'medallion', name: 'Medallion', found: true },
   { id: 'none', name: 'Nothing' },
 ];
+
+/** The extras someone can choose from: everyone's, plus any they have found. */
+export function availableAccessories(found: readonly Accessory[]): { id: Accessory; name: string }[] {
+  return ACCESSORIES.filter((a) => !a.found || found.includes(a.id));
+}
+
+export function accessoryName(id: Accessory): string {
+  return ACCESSORIES.find((a) => a.id === id)?.name ?? id;
+}
 
 export const DEFAULT_APPEARANCE: Appearance = {
   skin: '#eebf95',

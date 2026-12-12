@@ -8,6 +8,8 @@ export interface PlacementRequest {
   story: string;
   milestone: boolean;
   tags: string[];
+  /** A gift from the hermit crab: it takes no room on the island. */
+  gift?: boolean;
 }
 
 /** What the panels need from the running game. */

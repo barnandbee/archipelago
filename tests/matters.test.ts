@@ -60,3 +60,39 @@ describe('what matters beside the Ora', () => {
     expect(back.islands.find((i) => i.id === work.id)?.matters).toBe(3);
   });
 });
+
+describe('equilibrium', () => {
+  it('reports where the player stands against the aim', async () => {
+    const { equilibrium, inEquilibrium } = await import('../src/core/matters');
+    const { setIslandOra } = await import('../src/core/rules');
+    const { s, work, family, run } = world();
+    expect(equilibrium(s).status).toBe('unrated');
+    setMatters(s, work.id, 3);
+    expect(equilibrium(s).status).toBe('partial');
+    setMatters(s, family.id, 3);
+    setMatters(s, run.id, 2);
+    // Work holds 6 of 8 Ora but only 3 of 8 dots.
+    const off = equilibrium(s);
+    expect(off.status).toBe('off');
+    expect(off.more).toEqual(['Work']);
+    expect(inEquilibrium(s)).toBe(false);
+    // 3 : 3 : 2 dots, 3 : 3 : 2 Ora.
+    setIslandOra(s, work.id, 3);
+    setIslandOra(s, family.id, 3);
+    setIslandOra(s, run.id, 2);
+    expect(equilibrium(s).status).toBe('balanced');
+    expect(inEquilibrium(s)).toBe(true);
+    const stitched = updateStitches(s, T0).map((d) => d.id);
+    expect(stitched).toContain('in-equilibrium');
+  });
+
+  it('needs two islands before it counts as equilibrium', async () => {
+    const { equilibrium, inEquilibrium } = await import('../src/core/matters');
+    const s = createWorld('Sam', 'Play', T0);
+    expect(equilibrium(s).status).toBe('none');
+    const only = raiseIsland(s, { name: 'Work', qualities: ['craft'], ora: 2, fromId: 'home' }, T0);
+    setMatters(s, only.id, 4);
+    expect(equilibrium(s).status).toBe('balanced');
+    expect(inEquilibrium(s)).toBe(false);
+  });
+});

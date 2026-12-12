@@ -1,9 +1,12 @@
 import { activeProgress, currentStep } from '../core/packs';
 import { QUALITIES, qualityName } from '../core/qualities';
-import { freeOra, qualityValues } from '../core/rules';
+import { freeOra, islandCount, qualityValues, upkeepOra } from '../core/rules';
 import type { StepType, WorldState } from '../core/types';
 import { $, esc, formatOra } from './dom';
+import { equilibriumShort } from './matters';
 import { oraBarSegments } from './panels';
+
+const DETAILS_KEY = 'archipelago.hud.details';
 
 const STEP_HINT: Record<StepType, string> = {
   reflect: 'Reflect at any beacon',
@@ -12,11 +15,12 @@ const STEP_HINT: Record<StepType, string> = {
   raise: 'Raise an island from any beacon',
   allocate: 'Open your Ora',
   island: 'An island is waiting to rise',
-  matters: 'Open What matters from your Ora',
+  matters: 'Open Equilibrium from the menu or your Ora',
 };
 
 export interface HudHandlers {
   ora(): void;
+  matters(): void;
   map(): void;
   journal(): void;
   menu(): void;
@@ -30,18 +34,77 @@ export class Hud {
   private nameEl = $('#hud .who b');
   private segs = $('#hud .segs');
   private oraText = $('#hud .ora-text');
-  private qualitiesEl = $('#hud .qualities');
+  private toggleEl = $('#hud .ora-toggle');
+  private detailsEl = $('#hud .ora-details');
+  private detailsOpen = false;
+  private lastState: WorldState | null = null;
   private exerciseEl = $('#hud .exercise');
   private promptEl = $('#hud .prompt');
   private lastPrompt = '';
 
   constructor(handlers: HudHandlers) {
+    try {
+      this.detailsOpen = localStorage.getItem(DETAILS_KEY) === '1';
+    } catch {
+      /* storage blocked: start closed */
+    }
     this.root.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
       if (!btn) return;
+      // Don't leave focus on a HUD button, or Space (jump) would press it again.
+      btn.blur();
+      if (btn.dataset.act === 'details') return this.setDetails(!this.detailsOpen);
       const act = btn.dataset.act as keyof HudHandlers;
       handlers[act]?.();
     });
+    this.applyDetails();
+  }
+
+  /** Open or close the drop-down under the Ora bar. */
+  setDetails(open: boolean): void {
+    this.detailsOpen = open;
+    try {
+      localStorage.setItem(DETAILS_KEY, open ? '1' : '0');
+    } catch {
+      /* storage blocked: fine for this session */
+    }
+    this.applyDetails();
+  }
+
+  private applyDetails(): void {
+    this.detailsEl.hidden = !this.detailsOpen;
+    this.toggleEl.setAttribute('aria-expanded', String(this.detailsOpen));
+    this.toggleEl.setAttribute('aria-label', `Ora split by quality. ${this.detailsOpen ? 'Hide' : 'Show'} the details`);
+    this.root.classList.toggle('details-open', this.detailsOpen);
+    if (this.detailsOpen && this.lastState) this.renderDetails(this.lastState);
+  }
+
+  /** The qualities, upkeep and free Ora behind the bar, with a way into the Ora panel and Equilibrium. */
+  private renderDetails(state: WorldState): void {
+    const values = qualityValues(state);
+    const total = Math.max(0.01, state.oraTotal);
+    const islands = islandCount(state);
+    const upkeep = upkeepOra(state);
+    const free = freeOra(state);
+    // One row: a swatch, the name, the amount, and a thin bar of its share of all the Ora.
+    const row = (name: string, value: number, swatch: string, bar: string) => `<div class="q ${value <= 0.001 ? 'zero' : ''}">
+        ${swatch}<span class="qn">${esc(name)}</span><span class="qv">${formatOra(value)}</span>
+        <span class="qb"><span style="width:${((value / total) * 100).toFixed(1)}%;${bar}"></span></span>
+      </div>`;
+    const qualities = QUALITIES.map((q) =>
+      row(qualityName(q.id, state), values[q.id], `<i style="background:${q.color}"></i>`, `background:${q.color}`),
+    ).join('');
+    const eq = equilibriumShort(state);
+    this.detailsEl.innerHTML = `
+      <div class="q-list">${qualities}</div>
+      <div class="q-list rest">
+        ${row(`Upkeep${islands ? ` (${islands} island${islands === 1 ? '' : 's'})` : ''}`, upkeep, '<i class="sw upkeep"></i>', 'background:#c6bdab')}
+        ${row('Free at Home', free, '<i class="sw free"></i>', 'background:#f2d185')}
+      </div>
+      <div class="details-actions">
+        ${eq ? `<button class="btn small" data-act="matters">Equilibrium: ${esc(eq)}</button>` : ''}
+        <button class="btn small primary" data-act="ora">Move Ora</button>
+      </div>`;
   }
 
   show(visible: boolean): void {
@@ -52,22 +115,12 @@ export class Hud {
     this.nameEl.textContent = state.characterName;
     const total = state.oraTotal;
     const free = freeOra(state);
-    const values = qualityValues(state);
+    this.lastState = state;
 
-    // The one bar everything is split from.
+    // The one bar everything is split from. The arrow opens the details behind it.
     this.segs.innerHTML = oraBarSegments(state);
-    this.oraText.innerHTML = `<b>Ora ${formatOra(total)}</b><span>${formatOra(free)} free</span>`;
-
-    const max = Math.max(1, ...QUALITIES.map((q) => values[q.id]));
-    this.qualitiesEl.innerHTML = QUALITIES.map((q) => {
-      const v = values[q.id];
-      return `<div class="q ${v <= 0.001 ? 'zero' : ''}">
-        <i style="background:${q.color}"></i>
-        <span class="qn">${esc(qualityName(q.id, state))}</span>
-        <span class="qv">${formatOra(v)}</span>
-        <span class="qb"><span style="width:${((v / max) * 100).toFixed(1)}%;background:${q.color}"></span></span>
-      </div>`;
-    }).join('');
+    this.oraText.innerHTML = `<b>Ora ${formatOra(total)}</b><span>${formatOra(free)} free <svg class="caret" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 L6 6.5 L11 1.5" /></svg></span>`;
+    if (this.detailsOpen) this.renderDetails(state);
 
     const p = activeProgress(state);
     const step = currentStep(state);

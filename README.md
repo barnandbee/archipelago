@@ -1,6 +1,6 @@
 # Archipelago
 
-A cosy low-poly 3D game about building a world around a life. Raise an island for each part of your life, split a limited supply of **Ora** (time and energy) between them, place builds that stand for what matters, and walk and jump between islands as the archipelago grows. Coaches and teachers can write short guided exercises that players open inside their own world, and an exercise can bring an island of its own. A tapestry table at Home keeps a record of things that have happened.
+A cosy low-poly 3D game about building a world around a life. Raise an island for each part of your life, split a limited supply of **Ora** (time and energy) between them, place builds that stand for what matters, and walk and jump between islands as the archipelago grows. Coaches and teachers can write short guided exercises that players open inside their own world, and an exercise can bring an island of its own. A tapestry table at Home keeps a record of things that have happened, and now and then a hermit crab turns up with something unexpected.
 
 See [docs/DESIGN.md](docs/DESIGN.md) for the design decisions, the rules and their numbers, and open questions.
 
@@ -29,4 +29,4 @@ The facilitator sign-in on the title screen (username `coach`, password `testing
 - **Ora** Tab, **map** M, **journal** J, **menu** Esc.
 - On a touch screen, drag on the left to walk, drag on the right to look, and use the on-screen buttons.
 
-Worlds save in the browser. Use Menu → Save a copy to move one to another device.
+Worlds save in the browser. Use Menu → Settings → Save a copy to move one to another device.

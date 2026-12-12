@@ -9,7 +9,8 @@ import { validatePack } from './packs';
 import { floorStep, ISLAND_UPKEEP, isVisiting, ORA_STEP, releaseIsland, round2 } from './rules';
 import { TAG_COLORS } from './tags';
 import { onPlateau } from './terrain';
-import type { Build, CoachIsland, ExerciseProgress, Island, QualityId, ReleasedIsland, Stitch, Tag, WorldState } from './types';
+import { CRAB_EXTRAS, crabIslands } from './crab';
+import type { Accessory, Build, CoachIsland, CrabGift, CrabMeeting, ExerciseProgress, HermitCrab, Island, QualityId, ReleasedIsland, Stitch, Tag, WorldState } from './types';
 
 const KEY = 'archipelago.world.v1';
 const QUALITY_IDS: QualityId[] = ['craft', 'connection', 'curiosity', 'vitality', 'purpose', 'custom'];
@@ -74,10 +75,36 @@ function parseBuild(raw: unknown): Build | null {
     rot: num(r.rot, 0),
     createdAt: num(r.createdAt, Date.now()),
     milestone: r.milestone === true || r.form === 'stone' ? true : undefined,
+    gift: r.gift === true && r.form !== 'stone' ? true : undefined,
     tags: arr(r.tags)
       .filter((t): t is string => typeof t === 'string')
       .slice(0, 4),
   };
+}
+
+const CRAB_GIFTS: CrabGift[] = ['question', 'build', 'ora', 'wardrobe'];
+
+function parseCrab(raw: unknown): HermitCrab | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const gift = CRAB_GIFTS.find((g) => g === r.gift);
+  if (!gift || typeof r.islandId !== 'string') return null;
+  return {
+    islandId: r.islandId,
+    x: num(r.x, 3),
+    z: num(r.z, 0),
+    gift,
+    detail: typeof r.detail === 'string' ? r.detail.slice(0, 300) : undefined,
+    arrivedAt: num(r.arrivedAt, Date.now()),
+  };
+}
+
+function parseMeeting(raw: unknown): CrabMeeting | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const gift = CRAB_GIFTS.find((g) => g === r.gift);
+  if (!gift) return null;
+  return { at: num(r.at, Date.now()), gift, islandName: str(r.islandName), detail: typeof r.detail === 'string' ? r.detail.slice(0, 300) : undefined };
 }
 
 function parseTag(raw: unknown): Tag | null {
@@ -222,7 +249,7 @@ export function parseWorld(text: string): WorldState {
     }),
     oraLog: arr(w.oraLog).flatMap((raw) => {
       const r = raw as Record<string, unknown>;
-      const kinds = ['start', 'reflection', 'milestone', 'exercise', 'return'] as const;
+      const kinds = ['start', 'reflection', 'milestone', 'exercise', 'return', 'happenstance'] as const;
       const kind = kinds.find((k) => k === r?.kind);
       if (!kind) return [];
       return [{ at: num(r.at, Date.now()), amount: num(r.amount, 0), kind, reason: str(r.reason) }];
@@ -236,6 +263,13 @@ export function parseWorld(text: string): WorldState {
       .map(parseStitch)
       .filter((x): x is Stitch => x !== null)
       .filter((x, i, all) => all.findIndex((y) => y.id === x.id) === i),
+    crab: parseCrab(w.crab),
+    crabDay: str(w.crabDay),
+    crabMeetings: arr(w.crabMeetings)
+      .map(parseMeeting)
+      .filter((m): m is CrabMeeting => m !== null),
+    giftBuilds: Math.max(0, Math.min(20, Math.floor(num(w.giftBuilds, 0)))),
+    found: arr(w.found).filter((a, i, all): a is Accessory => CRAB_EXTRAS.includes(a as Accessory) && all.indexOf(a) === i),
   };
 
   repairWorld(state);
@@ -259,6 +293,9 @@ export function repairWorld(state: WorldState): void {
     const running = p && p.step < p.pack.steps.length;
     if (!running) releaseIsland(state, island.id, `A temporary island from “${island.coach!.packTitle}”.`, Date.now());
   }
+
+  // The hermit crab waits only on an island that is still there.
+  if (state.crab && !crabIslands(state).some((i) => i.id === state.crab!.islandId)) state.crab = null;
 
   // Island Ora comes in half steps; any remainder goes back to Home.
   // Temporary islands from exercises hold none.

@@ -226,6 +226,28 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
       }
     }
 
+    // The hermit crab, if one is waiting: a small shell with a gold glint.
+    const crab = state.crab;
+    const crabIsland = crab ? state.islands.find((i) => i.id === crab.islandId) : undefined;
+    if (crab && crabIsland) {
+      const c = toScreen(crabIsland.x + crab.x, crabIsland.z + crab.z);
+      const r = Math.max(5, view.scale * 0.7);
+      g.beginPath();
+      g.arc(c.x, c.y, r, Math.PI, 0);
+      g.lineTo(c.x + r, c.y + r * 0.35);
+      g.lineTo(c.x - r, c.y + r * 0.35);
+      g.closePath();
+      g.fillStyle = '#f4c7a1';
+      g.fill();
+      g.strokeStyle = '#b84c2c';
+      g.lineWidth = 2;
+      g.stroke();
+      g.beginPath();
+      g.arc(c.x, c.y - r - 4, 2.5, 0, Math.PI * 2);
+      g.fillStyle = '#ffd27a';
+      g.fill();
+    }
+
     // You.
     const me = ctx.playerPosition();
     const p = toScreen(me.x, me.z);
@@ -290,6 +312,8 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
       }
     }
     if (!parts.length) parts.push(`<p class="muted small">${opts.pick ? 'Or choose from the list below.' : 'Drag to move around, pinch or scroll to zoom. Tap an island for details.'}</p>`);
+    const crabAt = state.crab ? state.islands.find((i) => i.id === state.crab!.islandId) : undefined;
+    if (crabAt) parts.push(`<p class="small crab-line"><i class="dot" style="background:#f4c7a1;box-shadow:0 0 0 2px #b84c2c inset"></i> The hermit crab is waiting on <b>${esc(crabAt.name)}</b>.</p>`);
     info.innerHTML = parts.join('');
     info.querySelector<HTMLElement>('[data-row]')?.addEventListener('click', (e) => opts.pick?.((e.currentTarget as HTMLElement).dataset.row!));
   };

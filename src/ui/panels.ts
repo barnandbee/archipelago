@@ -59,10 +59,12 @@ import { exportWorld, parseWorld } from '../core/save';
 import { oraSplit } from '../core/split';
 import type { ExerciseStep, FormId, Island, QualityId, StepType, WorldState } from '../core/types';
 import type { GameContext } from './context';
-import { $, $$, closeModal, copyText, esc, formatDate, formatOra, openModal, toast } from './dom';
+import { $, $$, closeModal, copyText, esc, formatDate, formatOra, openModal, setModalTitle, toast } from './dom';
 import { mountTagPicker, openLabels, tagChips } from './labels';
 import { openMap } from './map';
-import { handleRatingClick, openMatters, ratingControl } from './matters';
+import { equilibriumShort, handleRatingClick, openMatters, ratingControl } from './matters';
+import { openTapestry } from './tapestry';
+import logoUrl from '../icons/future-referenced.png';
 
 // ------------------------------------------------------------------ shared bits
 
@@ -156,8 +158,9 @@ function buildStatus(island: Island, buildId: string): { awake: boolean; text: s
   const build = island.builds.find((b) => b.id === buildId);
   if (!build) return { awake: false, text: '' };
   if (build.milestone) return { awake: true, text: 'Milestones always stand.' };
+  if (build.gift) return { awake: true, text: 'A gift from the hermit crab. It takes no room and never falls asleep.' };
   if (isBuildAwake(island, build)) return { awake: true, text: 'Awake' };
-  const index = island.builds.filter((b) => !b.milestone).findIndex((b) => b.id === buildId);
+  const index = island.builds.filter((b) => !b.milestone && !b.gift).findIndex((b) => b.id === buildId);
   const need = index + 1 - buildCapacity(island);
   return { awake: false, text: `Asleep. ${island.name} needs ${need} more Ora to wake it.` };
 }
@@ -209,7 +212,7 @@ export function openIslandMenu(ctx: GameContext, islandId: string): void {
       return `<li><button class="build-row" data-build="${b.id}">
         <span class="bf">${esc(formDef(b.form).name)}</span>
         <span class="bl">${esc(b.label)}</span>
-        <span class="bs ${s.awake ? 'awake' : 'asleep'}">${b.milestone ? 'Milestone' : s.awake ? 'Awake' : 'Asleep'}</span>
+        <span class="bs ${s.awake ? 'awake' : 'asleep'}">${b.milestone ? 'Milestone' : b.gift ? 'Gift' : s.awake ? 'Awake' : 'Asleep'}</span>
       </button></li>`;
     })
     .join('');
@@ -229,7 +232,7 @@ export function openIslandMenu(ctx: GameContext, islandId: string): void {
         ${
           island.home || visiting
             ? ''
-            : `<div class="matters-line"><span>How much it matters to you</span>${ratingControl(island.id, island.name, island.matters)}<button class="linkish" data-a="matters">Compare</button></div>`
+            : `<div class="matters-line"><span>How much it matters to you</span>${ratingControl(island.id, island.name, island.matters)}<button class="linkish" data-a="matters">Equilibrium</button></div>`
         }
       </div>
       <div class="actions">
@@ -245,7 +248,8 @@ export function openIslandMenu(ctx: GameContext, islandId: string): void {
                 { hot: step?.type === 'build' || step?.type === 'milestone' },
               )
             : `${action('build', 'Build here', buildReason, { disabled: !canBuild(island), hot: step?.type === 'build' })}
-        ${action('milestone', 'Mark a milestone', island.coach?.leaving ? 'Its exercise has ended, so it takes no more milestones.' : `Put up a milestone post for something that happened.${milestoneReward ? ` +${formatOra(growthFor(state.oraTotal, milestoneReward))} Ora` : ''}`, { hot: step?.type === 'milestone', disabled: !!island.coach?.leaving })}`
+        ${action('milestone', 'Mark a milestone', island.coach?.leaving ? 'Its exercise has ended, so it takes no more milestones.' : `Put up a milestone post for something that happened.${milestoneReward ? ` +${formatOra(growthFor(state.oraTotal, milestoneReward))} Ora` : ''}`, { hot: step?.type === 'milestone', disabled: !!island.coach?.leaving })}
+        ${state.giftBuilds > 0 && !island.coach?.leaving ? action('gift', 'Place the hermit crab’s gift', `A build that takes no room and never falls asleep.${state.giftBuilds > 1 ? ` You have ${state.giftBuilds}.` : ''}`) : ''}`
         }
         ${
           visiting
@@ -286,6 +290,7 @@ export function openIslandMenu(ctx: GameContext, islandId: string): void {
     if (a === 'reflect') openReflect(ctx, island.id);
     else if (a === 'build') openBuildPicker(ctx, island.id, false);
     else if (a === 'milestone') openBuildPicker(ctx, island.id, true);
+    else if (a === 'gift') openBuildPicker(ctx, island.id, false, true);
     else if (a === 'islands-only') openBuildOnIsland(ctx, step?.type === 'milestone');
     else if (a === 'raise') openRaise(ctx, island.id);
     else if (a === 'ora') openOraPanel(ctx);
@@ -377,12 +382,14 @@ export function openBuildOnIsland(ctx: GameContext, milestone: boolean): void {
   $('[data-close-btn]', body).addEventListener('click', () => closeModal());
 }
 
-export function openBuildPicker(ctx: GameContext, islandId: string, milestone: boolean): void {
+export function openBuildPicker(ctx: GameContext, islandId: string, milestone: boolean, gift = false): void {
   const state = ctx.state;
   const island = getIsland(state, islandId);
   if (island.home) return openBuildOnIsland(ctx, milestone);
+  // A gift from the hermit crab takes no room, so it goes on even a full island.
+  gift = gift && !milestone && state.giftBuilds > 0 && !island.coach?.leaving;
 
-  if (!milestone && !canBuild(island)) {
+  if (!milestone && !gift && !canBuild(island)) {
     const body = openModal({
       title: `Build on ${island.name}`,
       html: `${exerciseBanner(state, 'build')}
@@ -404,7 +411,7 @@ export function openBuildPicker(ctx: GameContext, islandId: string, milestone: b
   const reward = milestoneRewardAvailable(state, ctx.now());
 
   const body = openModal({
-    title: milestone ? 'Mark a milestone' : `Build on ${island.name}`,
+    title: milestone ? 'Mark a milestone' : gift ? 'The hermit crab’s gift' : `Build on ${island.name}`,
     wide: !milestone,
     html: milestone
       ? `${exerciseBanner(state, 'milestone')}
@@ -415,6 +422,7 @@ export function openBuildPicker(ctx: GameContext, islandId: string, milestone: b
         <p class="muted">${reward ? `+${formatOra(growthFor(state.oraTotal, reward))} Ora when you place it.` : 'You have had today’s Ora from milestones. The post still goes up.'}</p>
         <div class="row end"><button class="btn primary" data-go>Choose where it stands</button></div>`
       : `${exerciseBanner(state, 'build')}
+        ${gift ? `<p class="lede">A build from the hermit crab, for ${esc(island.name)}. It takes no room on the island and never falls asleep.</p>` : ''}
         <div class="forms" role="radiogroup" aria-label="What to build">${FORMS.map(
           (f) => `<button type="button" class="form-card" role="radio" data-form="${f.id}" aria-checked="${f.id === suggested}">
             <b>${esc(f.name)}</b><span>${esc(f.meaning)}</span></button>`,
@@ -455,7 +463,7 @@ export function openBuildPicker(ctx: GameContext, islandId: string, milestone: b
     tags = finalTags();
     if (state.tags.length !== before) ctx.commit();
     closeModal();
-    ctx.startPlacement({ islandId: island.id, form, label, story, milestone, tags });
+    ctx.startPlacement({ islandId: island.id, form, label, story, milestone, tags, gift: gift || undefined });
   });
 }
 
@@ -678,7 +686,7 @@ export function openOraPanel(ctx: GameContext): void {
       <div data-q></div>
       <p class="muted">Moving Ora away puts an island’s newest builds to sleep. Nothing is lost: give the Ora back and they wake. Every island also costs ${ISLAND_UPKEEP} Ora to keep going, whatever you give it.</p>
       <p class="muted">${esc(growthNote(state))}</p>
-      <div class="row end">${islands.length ? '<button class="btn" data-matters>Compare with what matters</button>' : ''}<button class="btn primary" data-done>${allocStep ? 'This is how I want it' : 'Done'}</button></div>`,
+      <div class="row end">${islands.length ? '<button class="btn" data-matters>Check your equilibrium</button>' : ''}<button class="btn primary" data-done>${allocStep ? 'This is how I want it' : 'Done'}</button></div>`,
   });
   body.querySelector('[data-matters]')?.addEventListener('click', () => openMatters(ctx));
 
@@ -995,41 +1003,89 @@ export function setAside(ctx: GameContext): void {
 /** Who makes the game, shown in the menu. */
 export const CREDIT = `<p class="credit">Archipelago is made by <a href="mailto:barnaby@futurereferenced.com">barnaby@futurereferenced.com</a> · <a href="https://www.futurereferenced.com" target="_blank" rel="noopener">www.futurereferenced.com</a></p>`;
 
-export function openMenu(ctx: GameContext): void {
-  const body = openModal({
-    title: 'Menu',
-    html: `
-      <div class="menu-list">
-        <button class="btn" data-m="resume">Back to the archipelago</button>
-        <button class="btn" data-m="map">Map</button>
-        <button class="btn" data-m="journal">Journal</button>
-        <button class="btn" data-m="labels">Labels</button>
-        <button class="btn" data-m="matters">What matters</button>
-        <button class="btn" data-m="exercises">Exercises</button>
-        <button class="btn" data-m="help">How to play</button>
-        <button class="btn" data-m="save">Save a copy of this world</button>
-        <button class="btn" data-m="load">Load a saved world</button>
-        <button class="btn" data-m="title">Title screen</button>
-        <button class="btn ghost danger" data-m="delete">Delete this world</button>
+/** The maker's logo, linking to their site. */
+export const MAKER_LOGO = `<a class="maker" href="https://www.futurereferenced.com" target="_blank" rel="noopener"><img src="${logoUrl}" alt="Future, Referenced" width="240" height="34"></a>`;
+
+type MenuItem = { id: string; name: string; hint: string; key?: string };
+
+function menuTile(item: MenuItem): string {
+  return `<button class="menu-tile" data-m="${item.id}"><b>${esc(item.name)}</b><span>${esc(item.hint)}</span>${item.key ? `<kbd>${item.key}</kbd>` : ''}</button>`;
+}
+
+/**
+ * The menu: the core parts of the game as tiles, then Settings for saving,
+ * loading and leaving, which are needed less often.
+ */
+export function openMenu(ctx: GameContext, startIn: 'main' | 'settings' = 'main'): void {
+  const state = ctx.state;
+  const body = openModal({ title: 'Menu', html: '' });
+
+  const showMain = () => {
+    setModalTitle('Menu');
+    const items: MenuItem[] = [
+      { id: 'ora', name: 'Ora', hint: 'Split your time and energy', key: 'Tab' },
+      { id: 'matters', name: 'Equilibrium', hint: equilibriumShort(state) || 'What matters, beside your Ora' },
+      { id: 'map', name: 'Map', hint: 'The whole archipelago', key: 'M' },
+      { id: 'journal', name: 'Journal', hint: 'Reflections, Ora and driftwood', key: 'J' },
+      { id: 'labels', name: 'Labels', hint: 'Themes across your islands' },
+      { id: 'tapestry', name: 'Tapestry', hint: 'Things that have happened' },
+      { id: 'exercises', name: 'Exercises', hint: 'From a coach or teacher' },
+      { id: 'help', name: 'How to play', hint: 'Controls and how it works' },
+    ];
+    body.innerHTML = `
+      <div class="menu-tiles">${items.map(menuTile).join('')}</div>
+      <div class="menu-foot">
+        <button class="btn" data-m="settings">Settings <span aria-hidden="true">›</span></button>
+        <button class="btn primary" data-m="resume" autofocus>Back to the archipelago</button>
       </div>
-      <p class="muted">${
-        ctx.storageOk
-          ? 'Your world is saved in this browser as you play. It is not sent anywhere. Save a copy to move it to another device.'
-          : 'This browser is not letting the game save. Use “Save a copy” before you leave, or your world will be lost.'
-      }</p>
-      ${CREDIT}`,
-  });
+      <div class="made-by">${MAKER_LOGO}${CREDIT}</div>`;
+    setTimeout(() => $('[data-m="resume"]', body).focus(), 30);
+  };
+
+  const showSettings = () => {
+    setModalTitle('Settings');
+    body.innerHTML = `
+      <button class="linkish back" data-m="back"><span aria-hidden="true">‹</span> Menu</button>
+      <section class="menu-group">
+        <h3>Saving</h3>
+        <p class="muted small">${
+          ctx.storageOk
+            ? 'Your world is saved in this browser as you play. It is not sent anywhere. Save a copy to move it to another device.'
+            : 'This browser is not letting the game save. Use “Save a copy” before you leave, or your world will be lost.'
+        }</p>
+        <div class="menu-list">
+          <button class="btn" data-m="save">Save a copy of this world</button>
+          <button class="btn" data-m="load">Load a saved world</button>
+        </div>
+      </section>
+      <section class="menu-group">
+        <h3>Leaving</h3>
+        <div class="menu-list">
+          <button class="btn" data-m="title">Back to the title screen</button>
+          <button class="btn ghost danger" data-m="delete">Delete this world</button>
+        </div>
+      </section>`;
+    setTimeout(() => $('[data-m="back"]', body).focus(), 30);
+  };
+
+  if (startIn === 'settings') showSettings();
+  else showMain();
+
   body.addEventListener('click', (e) => {
     const m = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m;
     if (m === 'resume') closeModal();
+    else if (m === 'settings') showSettings();
+    else if (m === 'back') showMain();
+    else if (m === 'ora') openOraPanel(ctx);
+    else if (m === 'matters') openMatters(ctx);
     else if (m === 'map') openMap(ctx);
     else if (m === 'journal') openJournal(ctx);
     else if (m === 'labels') openLabels(ctx);
-    else if (m === 'matters') openMatters(ctx);
+    else if (m === 'tapestry') openTapestry(state);
     else if (m === 'exercises') openExercises(ctx);
     else if (m === 'help') openHelp();
     else if (m === 'save') openSaveCopy(ctx);
-    else if (m === 'load') openLoad((state) => ctx.replaceWorld(state));
+    else if (m === 'load') openLoad((next) => ctx.replaceWorld(next));
     else if (m === 'title') {
       closeModal();
       ctx.exitToTitle();
@@ -1052,8 +1108,8 @@ export function openHelp(): void {
           <p>Every island costs ${ISLAND_UPKEEP} Ora just to keep going, so you can have many islands, but committing to all of them is hard.</p>
           <p>Ora grows by reflecting, marking milestones, finishing exercises and coming back after time away, and more slowly the more you have.</p></section>
         <section><h3>Islands and qualities</h3>
-          <p>Raise an island for each part of your life and choose which qualities it feeds. The bar at the top shows your Ora split by quality: what your islands add up to. When an island has run its course, you can let it go.</p>
-          <p>Give each island a few dots for how much it matters to you, and What matters (from the menu or your Ora) sets that beside where your Ora goes.</p></section>
+          <p>Raise an island for each part of your life and choose which qualities it feeds. The bar at the top shows your Ora split by quality: what your islands add up to. Tap it to see each quality by name, with upkeep and free Ora. When an island has run its course, you can let it go.</p>
+          <p>Give each island a few dots for how much it matters to you. Equilibrium (from the menu or your Ora) sets that beside where your Ora goes. The aim is equilibrium: each island getting about the share of your Ora that it matters to you.</p></section>
         <section><h3>Building, labels and letting go</h3>
           <p>Builds and milestones go on islands, not on Home. An island holds one build to start, plus one for each whole Ora it has. Milestones are ribboned posts in the island’s colours; they take no room and never fall asleep. Choose a form for its meaning, then name it for yours. Add labels, your own words like “Italy” or “youth”, to trace themes across islands; they fly as small pennants and you can find them all under Labels or on the map.</p>
           <p>If you move Ora away, the newest builds fall asleep until it comes back. When something has served its time, release it with gratitude and it is kept in your journal.</p></section>
@@ -1061,6 +1117,8 @@ export function openHelp(): void {
           <p>A coach or teacher can send you an exercise as a code or a link. Some bring an island of their own, with different grass and trees. An island that is only there for the exercise needs no Ora. Once you finish or stop the exercise and are back on Home, it sinks back into the sea; what you wrote stays in your journal. An exercise may suggest a label for something you build; untick it if it doesn’t fit.</p></section>
         <section><h3>Home</h3>
           <p>The flag flies how your Ora is split. The tapestry table keeps a record of what has happened in your world, stitched in as it happens. There is a wardrobe too: change your clothes there whenever you like.</p></section>
+        <section><h3>The hermit crab</h3>
+          <p>Now and then, never more than once a day, a hermit crab turns up on one of your islands and waits there until you find it. It might bring a question about chance and the unexpected, a build that takes no room, a little Ora, or something to wear. Keep an eye out for its glint, or look on the map.</p></section>
       </div>`,
   });
 }

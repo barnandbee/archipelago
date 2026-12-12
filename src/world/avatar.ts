@@ -143,6 +143,29 @@ export function makeAvatar(a: Appearance): Avatar {
   } else if (a.accessory === 'pack') {
     group.add(mesh(new THREE.BoxGeometry(0.36, 0.42, 0.2), '#c99a4b', 0, 0.74, a.outfit === 'cloak' ? -0.3 : -0.36));
     group.add(mesh(new THREE.OctahedronGeometry(0.08), '#ffd27a', 0.22, 0.62, a.outfit === 'cloak' ? -0.38 : -0.44, 1));
+  } else if (a.accessory === 'tricorne') {
+    // A three-cornered hat with gold trim, one corner to the front.
+    const brim = mesh(new THREE.CylinderGeometry(0.43, 0.39, 0.13, 3), '#2f2a3a', 0, 1.44, -0.02);
+    const trim = mesh(new THREE.CylinderGeometry(0.455, 0.455, 0.035, 3), '#e2b24a', 0, 1.385, -0.02);
+    const crown = mesh(new THREE.CylinderGeometry(0.19, 0.24, 0.2, 8), '#2f2a3a', 0, 1.56, -0.04);
+    crown.scale.set(1, 1, 0.92);
+    group.add(trim, brim, crown, mesh(new THREE.IcosahedronGeometry(0.05, 0), '#e2b24a', 0, 1.46, 0.36));
+  } else if (a.accessory === 'sunglasses') {
+    const lens = new THREE.CylinderGeometry(0.078, 0.07, 0.025, 10).rotateX(Math.PI / 2);
+    const tint = '#1d2733';
+    group.add(mesh(lens, tint, -0.095, 1.205, 0.265), mesh(lens, tint, 0.095, 1.205, 0.265));
+    group.add(mesh(new THREE.BoxGeometry(0.07, 0.02, 0.02), tint, 0, 1.225, 0.275));
+    for (const side of [-1, 1]) group.add(mesh(new THREE.BoxGeometry(0.02, 0.02, 0.26), tint, side * 0.2, 1.22, 0.14));
+    // A glint on one lens.
+    group.add(mesh(new THREE.BoxGeometry(0.03, 0.012, 0.005), '#ffffff', -0.115, 1.235, 0.28, 0.6));
+  } else if (a.accessory === 'medallion') {
+    // A gold medallion on a chain. The cloak slopes, so it hangs a little further out there.
+    const cloak = a.outfit === 'cloak';
+    const chain = mesh(new THREE.TorusGeometry(0.17, 0.014, 4, 16), '#d9a63a', 0, 0.95, 0.06);
+    chain.rotation.x = Math.PI / 2 - 0.6;
+    const disc = mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.03, 10).rotateX(Math.PI / 2), '#f2c14e', 0, cloak ? 0.8 : 0.84, cloak ? 0.16 : 0.31, 0.15);
+    if (cloak) disc.rotation.x = -0.4;
+    group.add(chain, disc, mesh(new THREE.OctahedronGeometry(0.035), '#e2574c', 0, disc.position.y, disc.position.z + 0.025, 0.3));
   }
 
   return { group, legs, arms };

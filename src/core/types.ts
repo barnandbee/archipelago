@@ -32,6 +32,8 @@ export interface Build {
   milestone?: boolean;
   /** Ids of the player's labels on this build (shown as "labels" in the game). */
   tags: string[];
+  /** A gift from the hermit crab: it takes no build space and never goes dormant. */
+  gift?: boolean;
 }
 
 /** A label the player made up, such as "Italy" or "youth", that can go on builds anywhere. */
@@ -43,7 +45,7 @@ export interface Tag {
 
 export type HairStyle = 'short' | 'bob' | 'bun' | 'curly' | 'shaved';
 export type OutfitStyle = 'cloak' | 'jacket' | 'overalls' | 'jumper';
-export type Accessory = 'none' | 'scarf' | 'hat' | 'glasses' | 'pack';
+export type Accessory = 'none' | 'scarf' | 'hat' | 'glasses' | 'pack' | 'tricorne' | 'sunglasses' | 'medallion';
 
 export interface Appearance {
   skin: string;
@@ -122,7 +124,7 @@ export interface ReleasedIsland {
   temporary?: boolean;
 }
 
-export type OraEventKind = 'start' | 'reflection' | 'milestone' | 'exercise' | 'return';
+export type OraEventKind = 'start' | 'reflection' | 'milestone' | 'exercise' | 'return' | 'happenstance';
 
 export interface OraEvent {
   at: number;
@@ -183,6 +185,41 @@ export interface WorldState {
   createdAt: number;
   /** The tapestry at Home: things that have happened, in the order they happened. */
   stitches: Stitch[];
+  /** The happenstance hermit crab, if it is waiting on an island. */
+  crab: HermitCrab | null;
+  /** The day (see dayKey) the hermit crab last had its chance to come. */
+  crabDay: string;
+  /** Every time the player met the hermit crab, oldest first. */
+  crabMeetings: CrabMeeting[];
+  /** Builds the hermit crab gave that are still to be placed. */
+  giftBuilds: number;
+  /** Extras found, beyond the ones everyone starts with. */
+  found: Accessory[];
+}
+
+/** What the hermit crab brings. */
+export type CrabGift = 'question' | 'build' | 'ora' | 'wardrobe';
+
+/**
+ * Planned happenstance in the world: a hermit crab that turns up now and then
+ * on one of the player's islands and waits there until they find it.
+ */
+export interface HermitCrab {
+  islandId: string;
+  /** Where it waits, relative to the island centre. */
+  x: number;
+  z: number;
+  gift: CrabGift;
+  /** For a question, the question. For a wardrobe gift, the extra's id. */
+  detail?: string;
+  arrivedAt: number;
+}
+
+export interface CrabMeeting {
+  at: number;
+  gift: CrabGift;
+  islandName: string;
+  detail?: string;
 }
 
 /** One stitch in the tapestry. */

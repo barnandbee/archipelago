@@ -734,6 +734,7 @@ export class IslandView {
         const h = islandHeightLocal(this.island, build.x, build.z) ?? 1.2;
         mesh.group.position.set(build.x, h - 0.03, build.z);
         mesh.group.rotation.y = build.rot;
+        if (build.gift) mesh.group.add(giftShell(formDef(build.form).radius));
         this.buildsGroup.add(mesh.group);
         entry = { mesh, awake: true, colorKey };
         this.buildMeshes.set(build.id, entry);
@@ -852,4 +853,23 @@ function buildTerrain(island: Island): { geometry: THREE.BufferGeometry; kinds: 
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3));
   geometry.computeVertexNormals();
   return { geometry, kinds: Uint8Array.from(kinds), shade: Float32Array.from(shade), depth: Float32Array.from(depth) };
+}
+
+/** A small spiral shell beside a build the hermit crab gave. */
+function giftShell(radius: number): THREE.Group {
+  const g = new THREE.Group();
+  const sizes: [number, number, number][] = [
+    [0.13, 0.08, 0],
+    [0.09, 0.17, 0.03],
+    [0.055, 0.23, 0.05],
+  ];
+  sizes.forEach(([r, y, x], i) => {
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat(i % 2 ? '#fbe8c8' : '#f4c7a1'));
+    m.position.set(x, y, 0);
+    m.castShadow = true;
+    g.add(m);
+  });
+  g.position.set(radius + 0.25, 0, radius * 0.4);
+  g.rotation.y = 0.6;
+  return g;
 }
