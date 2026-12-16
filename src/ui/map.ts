@@ -2,12 +2,13 @@
 // the stepping stones and jetties, where you are, and where your labels are.
 // It doubles as the rowboat's destination picker.
 
+import { formDef } from '../core/forms';
 import { islandLook } from '../core/look';
 import { qualityDef } from '../core/qualities';
-import { islandVitality } from '../core/rules';
+import { isBuildAwake, islandVitality } from '../core/rules';
 import { findTag, tagUses } from '../core/tags';
 import { jettyOf, plateauRadius, shoreRadius, stonesBetween, type Stone } from '../core/terrain';
-import type { Island } from '../core/types';
+import type { Build, Island, WorldState } from '../core/types';
 import type { GameContext } from './context';
 import { $, esc, formatOra, openModal } from './dom';
 
@@ -19,6 +20,52 @@ export interface MapOptions {
 }
 
 const DORMANT_GRASS = [181, 173, 147];
+const PLAIN_BUILD = '#fbf6ea';
+
+/** Whether the "All builds" list was left open, so it stays that way next time. */
+let allBuildsOpen = false;
+
+/** The colour an island's beacon shows on the map. */
+function beaconColor(island: Island): string {
+  return island.home ? '#ffc95c' : island.qualities[0] ? qualityDef(island.qualities[0]).color : '#ffd27a';
+}
+
+/** The colour a build's dot shows on the map: its first label's, or plain. */
+function buildColor(state: WorldState, build: Build): string {
+  const tagged = build.tags.length ? findTag(state, build.tags[0]) : undefined;
+  return tagged ? tagged.color : PLAIN_BUILD;
+}
+
+/** One build as a row: its map dot, its name, its form, its labels and whether it is asleep. */
+function buildRow(state: WorldState, island: Island, build: Build, opts: { pressed: boolean; dim: boolean }): string {
+  const awake = isBuildAwake(island, build);
+  const status = build.milestone
+    ? '<span class="mb-status ms">Milestone</span>'
+    : build.gift
+      ? '<span class="mb-status gift">Gift</span>'
+      : awake
+        ? ''
+        : '<span class="mb-status asleep">Asleep</span>';
+  const tags = build.tags
+    .map((id) => findTag(state, id))
+    .filter((t) => t !== undefined)
+    .map((t) => `<span class="mb-tag"><i style="background:${t.color}"></i>${esc(t.name)}</span>`)
+    .join('');
+  const form = build.milestone ? '' : `<span class="mb-form">${esc(formDef(build.form).name)}</span>`;
+  return `<li><button class="mb-row${awake ? '' : ' sleeping'}${opts.dim ? ' dim' : ''}" data-build="${build.id}" data-island="${island.id}" aria-pressed="${opts.pressed}">
+    <i class="mb-dot" style="background:${buildColor(state, build)}"></i>
+    <span class="mb-label">${esc(build.label)}</span>
+    <span class="mb-meta">${form}${tags}${status}</span>
+  </button></li>`;
+}
+
+function countBuilds(builds: Build[]): string {
+  const milestones = builds.filter((b) => b.milestone).length;
+  const others = builds.length - milestones;
+  const parts = [`${others} build${others === 1 ? '' : 's'}`];
+  if (milestones) parts.push(`${milestones} milestone${milestones === 1 ? '' : 's'}`);
+  return parts.join(' and ');
+}
 
 function hexToRgb(hex: string): number[] {
   const n = parseInt(hex.slice(1), 16);
@@ -47,7 +94,6 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
           <button class="icon-btn" data-fit aria-label="Show everything">⤢</button>
         </div>
       </div>
-      <div class="map-info" data-info></div>
       ${
         state.tags.length && !opts.pick
           ? `<div class="map-tags"><span class="muted small">Show a label:</span>
@@ -60,6 +106,15 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
                 .join('')}</div>`
           : ''
       }
+      <div class="map-info" data-info></div>
+      ${
+        opts.pick
+          ? ''
+          : `<details class="map-builds" data-all-wrap ${allBuildsOpen ? 'open' : ''}>
+              <summary><span class="mb-sum-title">All builds</span><span class="muted small">${countBuilds(others.flatMap((i) => i.builds))} on ${others.length} island${others.length === 1 ? '' : 's'}</span></summary>
+              <div data-all></div>
+            </details>`
+      }
       ${opts.pick ? `<div class="pick-list">${others.map((i) => `<button class="btn" data-go="${i.id}">${esc(i.name)}</button>`).join('')}</div>` : ''}`,
   });
 
@@ -67,6 +122,11 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
   const g = canvas.getContext('2d');
   if (!g) return;
   const info = $('[data-info]', body);
+  const allWrap = body.querySelector<HTMLDetailsElement>('[data-all-wrap]');
+  const all = allWrap?.querySelector<HTMLElement>('[data-all]') ?? null;
+  allWrap?.addEventListener('toggle', () => {
+    allBuildsOpen = allWrap.open;
+  });
 
   // Stones are derived from the islands, so work them out once.
   const stones: Stone[] = [];
@@ -78,6 +138,8 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
 
   let tagId = opts.tagId ?? '';
   let selected: string | null = null;
+  /** A build picked from one of the lists, ringed on the map. */
+  let focusBuild: string | null = null;
   const view = { cx: 0, cz: 0, scale: 4 };
   let width = 0;
   let height = 0;
@@ -177,8 +239,7 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
           g.lineWidth = 2;
           g.stroke();
         } else {
-          const tagged = build.tags.length ? findTag(state, build.tags[0]) : undefined;
-          g.fillStyle = highlight ? 'rgba(255,255,255,0.45)' : tagged ? tagged.color : '#fbf6ea';
+          g.fillStyle = highlight ? 'rgba(255,255,255,0.45)' : buildColor(state, build);
           g.fill();
           g.strokeStyle = 'rgba(40,50,50,0.35)';
           g.lineWidth = 1;
@@ -198,7 +259,7 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
         g.lineTo(c.x - s * 0.7, c.y);
         g.closePath();
       }
-      g.fillStyle = island.home ? '#ffc95c' : island.qualities[0] ? qualityDef(island.qualities[0]).color : '#ffd27a';
+      g.fillStyle = beaconColor(island);
       g.fill();
       g.strokeStyle = 'rgba(40,50,50,0.4)';
       g.lineWidth = 1;
@@ -224,6 +285,34 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
         g.fillStyle = '#7a5a1e';
         g.fillText(sub, p.x, p.y + 14);
       }
+    }
+
+    // A build picked from a list: ringed, with its name beside it.
+    const focusIsland = focusBuild ? state.islands.find((i) => i.builds.some((b) => b.id === focusBuild)) : undefined;
+    const focused = focusIsland?.builds.find((b) => b.id === focusBuild);
+    if (focusIsland && focused) {
+      const p = toScreen(focusIsland.x + focused.x, focusIsland.z + focused.z);
+      const r = Math.max(2, view.scale * 0.5) + 6;
+      g.beginPath();
+      g.arc(p.x, p.y, r, 0, Math.PI * 2);
+      g.lineWidth = 5;
+      g.strokeStyle = '#fff';
+      g.stroke();
+      g.lineWidth = 2.5;
+      g.strokeStyle = '#1f5f5b';
+      g.stroke();
+      const name = focused.label.length > 28 ? focused.label.slice(0, 27) + '…' : focused.label;
+      g.font = '800 12px Nunito, "Trebuchet MS", sans-serif';
+      // Put the name on whichever side has more room.
+      const right = p.x < width - 160;
+      g.textAlign = right ? 'left' : 'right';
+      const tx = p.x + (right ? r + 6 : -r - 6);
+      g.lineWidth = 4;
+      g.strokeStyle = 'rgba(255,255,255,0.92)';
+      g.strokeText(name, tx, p.y);
+      g.fillStyle = '#1f5f5b';
+      g.fillText(name, tx, p.y);
+      g.textAlign = 'center';
     }
 
     // The hermit crab, if one is waiting: a small shell with a gold glint.
@@ -285,20 +374,28 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
     return best;
   };
 
+  const tagged = (build: Build) => !tagId || build.tags.includes(tagId);
+  const rows = (island: Island) =>
+    `<ul class="mb-list">${island.builds.map((b) => buildRow(state, island, b, { pressed: b.id === focusBuild, dim: !tagged(b) })).join('')}</ul>`;
+
+  // Every island and what is on it, for the "All builds" list.
+  const showAll = () => {
+    if (!all) return;
+    all.innerHTML = others
+      .map(
+        (island) => `<section class="mb-group">
+          <button class="mb-island" data-island-pick="${island.id}" aria-pressed="${island.id === selected}">
+            <i class="mb-gem" style="background:${beaconColor(island)}"></i><b>${esc(island.name)}</b>
+            <span class="muted small">${island.coach?.temporary ? 'for this exercise' : `${formatOra(island.ora)} Ora`} · ${countBuilds(island.builds)}</span>
+          </button>
+          ${island.builds.length ? rows(island) : '<p class="muted small mb-none">Nothing built here yet.</p>'}
+        </section>`,
+      )
+      .join('');
+  };
+
   const showInfo = () => {
     const parts: string[] = [];
-    if (selected) {
-      const island = state.islands.find((i) => i.id === selected);
-      if (island) {
-        const chips = island.qualities.map((q) => `<i class="dot" style="background:${qualityDef(q).color}"></i>`).join('');
-        const go = opts.pick && !island.home ? `<button class="btn primary small" data-row="${island.id}">Row to ${esc(island.name)}</button>` : '';
-        parts.push(
-          `<div class="row map-sel"><span>${chips} <b>${esc(island.home ? 'Home' : island.name)}</b> · ${
-            island.home ? 'where the well is' : island.coach?.temporary ? `here for “${esc(island.coach.packTitle)}”` : `${formatOra(island.ora)} Ora`
-          } · ${island.builds.length} build${island.builds.length === 1 ? '' : 's'}</span>${go}</div>`,
-        );
-      }
-    }
     if (tagId) {
       const tag = findTag(state, tagId);
       const uses = tagUses(state, tagId);
@@ -311,11 +408,37 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
         );
       }
     }
-    if (!parts.length) parts.push(`<p class="muted small">${opts.pick ? 'Or choose from the list below.' : 'Drag to move around, pinch or scroll to zoom. Tap an island for details.'}</p>`);
+    if (selected) {
+      const island = state.islands.find((i) => i.id === selected);
+      if (island) {
+        const chips = island.qualities.map((q) => `<i class="dot" style="background:${qualityDef(q).color}"></i>`).join('');
+        const go = opts.pick && !island.home ? `<button class="btn primary small" data-row="${island.id}">Row to ${esc(island.name)}</button>` : '';
+        parts.push(
+          `<div class="row map-sel"><span>${chips} <b>${esc(island.home ? 'Home' : island.name)}</b> · ${
+            island.home
+              ? 'where the well is'
+              : `${island.coach?.temporary ? `here for “${esc(island.coach.packTitle)}”` : `${formatOra(island.ora)} Ora`} · ${countBuilds(island.builds)}`
+          }</span>${go}</div>`,
+        );
+        if (!island.home) parts.push(island.builds.length ? rows(island) : '<p class="muted small">Nothing built here yet.</p>');
+      }
+    }
+    if (!parts.length) parts.push(`<p class="muted small">${opts.pick ? 'Or choose from the list below.' : 'Drag to move around, pinch or scroll to zoom. Tap an island to see what is built there.'}</p>`);
     const crabAt = state.crab ? state.islands.find((i) => i.id === state.crab!.islandId) : undefined;
     if (crabAt) parts.push(`<p class="small crab-line"><i class="dot" style="background:#f4c7a1;box-shadow:0 0 0 2px #b84c2c inset"></i> The hermit crab is waiting on <b>${esc(crabAt.name)}</b>.</p>`);
     info.innerHTML = parts.join('');
     info.querySelector<HTMLElement>('[data-row]')?.addEventListener('click', (e) => opts.pick?.((e.currentTarget as HTMLElement).dataset.row!));
+    showAll();
+  };
+
+  /** Bring an island onto the map if it is out of view, keeping the zoom. */
+  const reveal = (island: Island) => {
+    const c = toScreen(island.x, island.z);
+    const r = island.radius * view.scale;
+    if (c.x - r < 0 || c.x + r > width || c.y - r < 0 || c.y + r > height) {
+      view.cx = island.x;
+      view.cz = island.z;
+    }
   };
 
   const resize = () => {
@@ -373,6 +496,7 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
     if (had && moved < 6 && pointers.size === 0) {
       const island = islandAt(e.offsetX, e.offsetY);
       selected = island?.id ?? null;
+      focusBuild = null;
       showInfo();
       draw();
     }
@@ -405,6 +529,28 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
     }
     const go = el.closest<HTMLElement>('[data-go]');
     if (go) opts.pick?.(go.dataset.go!);
+
+    // Picking a build or an island from a list shows it on the map.
+    const row = el.closest<HTMLElement>('[data-build]');
+    const islandBtn = el.closest<HTMLElement>('[data-island-pick]');
+    const islandId = row?.dataset.island ?? islandBtn?.dataset.islandPick;
+    const island = islandId ? state.islands.find((i) => i.id === islandId) : undefined;
+    if (island) {
+      // Ask before the lists are redrawn, while the tapped element is still in them.
+      const fromAll = !!all?.contains(el);
+      selected = island.id;
+      focusBuild = row ? (focusBuild === row.dataset.build ? null : row.dataset.build!) : null;
+      reveal(island);
+      showInfo();
+      draw();
+      // The lists were redrawn, so hand focus to the same button in its new place.
+      const again = row ? `[data-build="${row.dataset.build}"]` : `[data-island-pick="${island.id}"]`;
+      (fromAll ? all : info)?.querySelector<HTMLElement>(again)?.focus({ preventScroll: true });
+      if (fromAll) {
+        const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        canvas.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' });
+      }
+    }
   });
 
   requestAnimationFrame(() => {

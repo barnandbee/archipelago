@@ -737,6 +737,42 @@ export function openOraPanel(ctx: GameContext): void {
 
 type JournalTab = 'reflections' | 'ora' | 'driftwood' | 'exercises';
 
+/** Items in the order given, gathered under the day each happened on. */
+function byDay<T>(items: T[], at: (item: T) => number): { at: number; items: T[] }[] {
+  const days: { key: string; at: number; items: T[] }[] = [];
+  for (const item of items) {
+    const ts = at(item);
+    const key = new Date(ts).toDateString();
+    const last = days[days.length - 1];
+    if (last && last.key === key) last.items.push(item);
+    else days.push({ key, at: ts, items: [item] });
+  }
+  return days;
+}
+
+/** The date written in the page's margin: day and month, then the weekday (and the year, if it isn't this one). */
+function marginDate(ts: number, now: number): string {
+  const d = new Date(ts);
+  const day = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const weekday = d.toLocaleDateString(undefined, { weekday: 'short' });
+  const year = d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`;
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `<time class="jdate" datetime="${iso}"><b>${esc(day)}</b><span>${esc(weekday + year)}</span></time>`;
+}
+
+/** The island markers the map uses: a diamond for an island's beacon, a circle for Home's well. */
+function islandMark(state: WorldState, islandId: string): string {
+  const live = state.islands.find((i) => i.id === islandId);
+  if (live?.home) return '<i class="jmark home" style="background:#ffc95c"></i>';
+  const qualities = live?.qualities ?? state.releasedIslands.find((i) => i.id === islandId)?.qualities ?? [];
+  return `<i class="jmark" style="background:${qualities[0] ? qualityDef(qualities[0]).color : '#c9c1ad'}"></i>`;
+}
+
+/** What the player wrote: escaped, with their line breaks kept. */
+function written(text: string): string {
+  return esc(text).replace(/\n/g, '<br>');
+}
+
 export function openJournal(ctx: GameContext, tab: JournalTab = 'reflections'): void {
   const state = ctx.state;
   const tabs: { id: JournalTab; label: string }[] = [
@@ -748,59 +784,93 @@ export function openJournal(ctx: GameContext, tab: JournalTab = 'reflections'): 
   const body = openModal({
     title: `${state.characterName}’s journal`,
     wide: true,
+    className: 'journal-card',
     html: `<div class="tabs" role="tablist">${tabs
       .map((t) => `<button role="tab" data-tab="${t.id}" aria-selected="${t.id === tab}">${t.label}</button>`)
       .join('')}</div><div class="tab-body" data-body></div>`,
   });
+  const now = ctx.now();
   const islandName = (id: string) => islandNameById(state, id);
+  const page = (html: string) => `<div class="jpage">${html}</div>`;
+  function days<T>(items: T[], at: (item: T) => number, entry: (item: T) => string): string {
+    return byDay(items, at)
+      .map((d) => `<section class="jday">${marginDate(d.at, now)}${d.items.map(entry).join('')}</section>`)
+      .join('');
+  }
+
   const render = (t: JournalTab) => {
     $$('[data-tab]', body).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
     const el = $('[data-body]', body);
     if (t === 'reflections') {
       const list = [...state.reflections].reverse();
-      el.innerHTML = list.length
-        ? list
-            .map(
-              (r) => `<article class="entry"><header><b>${esc(islandName(r.islandId))}</b><span>${esc(formatDate(r.createdAt))}</span></header>
-                <p class="q">${esc(r.prompt)}</p><p>${esc(r.text).replace(/\n/g, '<br>')}</p></article>`,
+      el.innerHTML = page(
+        list.length
+          ? days(
+              list,
+              (r) => r.createdAt,
+              (r) => {
+                const pack = r.packId ? state.exercises.find((e) => e.pack.id === r.packId)?.pack.title : undefined;
+                return `<article class="jentry">
+                  <p class="jhead">${islandMark(state, r.islandId)}<b>${esc(islandName(r.islandId))}</b>${pack ? `<span class="jmeta">for “${esc(pack)}”</span>` : ''}</p>
+                  <p class="jq">${esc(r.prompt)}</p>
+                  <p class="ja">${written(r.text)}</p>
+                </article>`;
+              },
             )
-            .join('')
-        : '<p class="empty">No reflections yet. Every beacon has a question waiting.</p>';
+          : '<p class="jempty">No reflections yet. Every beacon has a question waiting.</p>',
+      );
     } else if (t === 'ora') {
+      const log = [...state.oraLog].reverse();
       el.innerHTML = `<p class="lede">Ora grows slowly: ${REWARDS.reflection} for a reflection (${REWARDS.reflectionsPerDay} a day), ${REWARDS.milestone} for a milestone (${REWARDS.milestonesPerDay} a day), a coach’s exercise the first time you finish it, and a small tide when you come back after a day or more.</p>
         <p class="muted">${esc(growthNote(state))}</p>
-        <ul class="log">${[...state.oraLog]
-          .reverse()
-          .map((e) => `<li><b>+${formatOra(e.amount)}</b><span>${esc(e.reason)}</span><time>${esc(formatDate(e.at))}</time></li>`)
-          .join('')}</ul>`;
+        ${page(
+          `<p class="jtotal"><span>Ora now</span><b>${formatOra(state.oraTotal)}</b></p>` +
+            days(
+              log,
+              (e) => e.at,
+              (e) => `<p class="jline"><span>${esc(e.reason)}</span><b>+${formatOra(e.amount)}</b></p>`,
+            ),
+        )}`;
     } else if (t === 'driftwood') {
-      const list = [...state.released].reverse();
-      const islandsLetGo = [...state.releasedIslands].reverse();
-      el.innerHTML = list.length || islandsLetGo.length
-        ? `<p class="lede">Things you released with gratitude, and islands that have left.</p>` +
-          islandsLetGo
-            .map(
-              (i) => `<article class="entry"><header><b>${esc(i.name)}</b><span>${i.temporary ? 'Island from an exercise' : 'Island'} · ${esc(formatDate(i.createdAt))} to ${esc(formatDate(i.releasedAt))}</span></header>
-                ${i.note ? (i.temporary ? `<p class="muted">${esc(i.note)}</p>` : `<p class="note">“${esc(i.note)}”</p>`) : ''}</article>`,
-            )
-            .join('') +
-          list
-            .map(
-              (r) => `<article class="entry"><header><b>${esc(r.build.label)}</b><span>${esc(formDef(r.build.form).name)} from ${esc(r.islandName)} · ${esc(formatDate(r.build.createdAt))} to ${esc(formatDate(r.releasedAt))}</span></header>
-                ${r.build.story ? `<p>${esc(r.build.story)}</p>` : ''}${r.withIsland ? `<p class="muted">Left with the island when the exercise ended.</p>` : r.note ? `<p class="note">“${esc(r.note)}”</p>` : ''}</article>`,
-            )
-            .join('')
-        : '<p class="empty">Nothing released yet. When something has served its time, you can release it from its card and it will be kept here.</p>';
+      // Builds and islands together, the most recently let go first.
+      const items = [
+        ...state.releasedIslands.map((i) => ({
+          at: i.releasedAt,
+          html: `<article class="jentry">
+            <p class="jhead">${islandMark(state, i.id)}<b>${esc(i.name)}</b></p>
+            <p class="jmeta">${i.temporary ? 'Island from an exercise' : 'Island'} · ${esc(formatDate(i.createdAt))} to ${esc(formatDate(i.releasedAt))}</p>
+            ${i.note ? (i.temporary ? `<p class="jmeta">${esc(i.note)}</p>` : `<p class="ja jnote">“${written(i.note)}”</p>`) : ''}
+          </article>`,
+        })),
+        ...state.released.map((r) => ({
+          at: r.releasedAt,
+          html: `<article class="jentry">
+            <p class="jhead"><b>${esc(r.build.label)}</b></p>
+            <p class="jmeta">${esc(formDef(r.build.form).name)} from ${esc(r.islandName)} · ${esc(formatDate(r.build.createdAt))} to ${esc(formatDate(r.releasedAt))}</p>
+            ${r.build.story ? `<p class="ja">${written(r.build.story)}</p>` : ''}
+            ${r.withIsland ? '<p class="jmeta">Left with the island when the exercise ended.</p>' : r.note ? `<p class="ja jnote">“${written(r.note)}”</p>` : ''}
+          </article>`,
+        })),
+      ].sort((x, y) => y.at - x.at);
+      el.innerHTML = items.length
+        ? `<p class="lede">Things you released with gratitude, and islands that have left.</p>${page(days(items, (i) => i.at, (i) => i.html))}`
+        : page('<p class="jempty">Nothing released yet. When something has served its time, you can release it from its card and it will be kept here.</p>');
     } else {
-      const done = state.exercises.filter((e) => e.completedAt);
-      el.innerHTML = done.length
-        ? done
-            .map(
-              (e) => `<article class="entry"><header><b>${esc(e.pack.title)}</b><span>${e.pack.author ? `${esc(e.pack.author)} · ` : ''}${esc(formatDate(e.completedAt!))}</span></header>
-                <ol class="answers">${e.pack.steps.map((s, i) => `<li><p class="q">${esc(s.prompt)}</p><p>${esc(e.answers[i] ?? '')}</p></li>`).join('')}</ol></article>`,
+      const done = state.exercises.filter((e) => e.completedAt).reverse();
+      el.innerHTML = page(
+        done.length
+          ? days(
+              done,
+              (e) => e.completedAt!,
+              (e) => `<article class="jentry">
+                <p class="jhead"><b>${esc(e.pack.title)}</b>${e.pack.author ? `<span class="jmeta">from ${esc(e.pack.author)}</span>` : ''}</p>
+                <ol class="janswers">${e.pack.steps
+                  .map((s, i) => `<li><p class="jq">${esc(s.prompt)}</p>${e.answers[i] ? `<p class="ja">${written(e.answers[i])}</p>` : ''}</li>`)
+                  .join('')}</ol>
+              </article>`,
             )
-            .join('')
-        : '<p class="empty">No exercises finished yet.</p>';
+          : '<p class="jempty">No exercises finished yet.</p>',
+      );
     }
   };
   body.addEventListener('click', (e) => {

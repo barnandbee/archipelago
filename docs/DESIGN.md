@@ -61,6 +61,8 @@ This document records the decisions from the first interview and from feedback s
 | A crowded menu | The menu opens on eight tiles for the core things: Ora, Equilibrium, Map, Journal, Labels, Tapestry, Exercises, How to play. Saving, loading, going back to the title screen and deleting the world are under **Settings**. |
 | The Ora bar and the side panel overlap | The side panel is gone. The bar at the top has a small arrow; tapping the bar opens the details underneath: each quality by name with its Ora, then upkeep and free Ora. |
 | The wordmark | On the title screen, the dot on the i in “Archipelago” is a small gold beacon crystal, the same diamond as the top of each beacon (an octahedron stretched to 2:3), shaded in four facets. It floats gently unless the player has asked for reduced motion. Screen readers hear “Archipelago”. |
+| Seeing what is built where | Tapping an island on the map lists its builds underneath: each with the colour of its dot on the map, its form, its labels, and whether it is asleep, a milestone or a gift. Below the map, **All builds** opens to list every island and what is on it. Tapping a build in either list rings it on the map with its name. |
+| The journal could feel more like a journal | It is now a page from a log book: ruled lines, a double margin rule with each day's date written in it, and a gold ribbon. The questions are printed and what the player wrote is in handwriting. The Ora tab reads as a ledger. The order is the same, newest first. |
 | The happenstance hermit crab | Now and then, no more than once a day, a hermit crab turns up on one of the player's islands. It waits until the player finds it, then gives them one thing: a question to reflect on, a free build, a little Ora or a new extra to wear (tricorne, sunglasses or medallion). It stands for planned happenstance. |
 
 ## How it works now
@@ -90,7 +92,11 @@ This document records the decisions from the first interview and from feedback s
 
 - **Stepping stones** link each island to the one it was raised from. They are wide, nearly level and about 3.3 apart. A jump near a stone is steered toward it (it is not made longer). Falling in puts you back on the last stone or shore you stood on.
 - **Jetties and the rowboat**: Home has a jetty with a rowboat moored at it. Once there is a second island, using the jetty's end opens a list and the map; pick an island and the boat rows you to that island's jetty, going around any islands in the way. Each island's jetty rows you back to Home.
-- **The map** (Menu → Map, the Map button, or M) shows the archipelago from above with Home in the middle: shorelines, stepping stones, jetties, builds as dots, island names and Ora, and where you are. Drag to pan, pinch or scroll to zoom, tap an island for details.
+- **The map** (Menu → Map, the Map button, or M) shows the archipelago from above with Home in the middle: shorelines, stepping stones, jetties, builds as dots, island names and Ora, and where you are. Drag to pan, pinch or scroll to zoom.
+  - Under the map are the player's labels; choosing one highlights its builds.
+  - Tapping an island rings it and lists its builds: each with its dot's colour, its form, its labels, and Asleep, Milestone or Gift where that applies.
+  - **All builds**, below that, opens to list every island (not Home) with its Ora and what is on it. It stays open or closed the next time the map opens.
+  - Tapping a build in either list selects its island and rings the build on the map with its name, moving the map if the island is out of view. With a label chosen, builds without it are faded in the lists as they are on the map.
 
 ### Qualities
 
@@ -214,6 +220,16 @@ Growth is full up to a total of **12 Ora**, half between 12 and 15, and a fifth 
 - A simple person with a few choices: 6 skin tones, 5 hairstyles (Short, Bob, Bun, Curls, Close crop), 6 hair colours, 4 outfits (Cloak, Jacket, Overalls, Jumper), 8 outfit colours, and one extra (Scarf, Hat, Glasses, Backpack or nothing).
 - Three more extras can only be found, from the hermit crab: a navy **tricorne** with gold trim, **sunglasses**, and a gold **medallion** with a red stone. Once found, they are in the wardrobe for good.
 - Chosen during setup. The wardrobe on Home changes it at any time.
+
+### The journal
+
+- J, the Journal button, the menu or Home's beacon opens it. It has four tabs: **Reflections**, **Ora**, **Driftwood** and **Exercises**, each newest first.
+- It looks like a page from a log book: ruled lines, a double margin rule in the margin colour of an exercise book, a darker edge on the left like a spine, and a gold ribbon hanging from the top. Each day's date (and weekday) is written in the margin beside the first entry that day. Everything sits on the ruling, so gaps come in whole lines.
+- Questions are printed (italic, teal); what the player wrote is in a handwriting font (Patrick Hand, from Google Fonts; without it the journal uses Nunito).
+- **Reflections** show the island with its marker from the map (a diamond in its first quality's colour, a gold circle for Home), the question and the answer. A reflection written for an exercise says which.
+- **Ora** is a ledger: Ora now, double underlined, then each gain with what it was for.
+- **Driftwood** lists released builds and islands that have left together, by when they left, with the note the player wrote.
+- **Exercises** shows each finished exercise with its questions and the player's answers.
 
 ### The menu
 

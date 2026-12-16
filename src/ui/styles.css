@@ -21,6 +21,8 @@
   --shadow: 0 18px 50px rgba(20, 50, 60, 0.22), 0 2px 6px rgba(20, 50, 60, 0.12);
   --ui: 'Nunito', 'Trebuchet MS', system-ui, sans-serif;
   --display: 'Fredoka', 'Nunito', 'Trebuchet MS', system-ui, sans-serif;
+  /* Handwriting, for what the player wrote in the journal. */
+  --hand: 'Patrick Hand', 'Nunito', 'Trebuchet MS', system-ui, sans-serif;
   color-scheme: light;
 }
 
@@ -101,6 +103,9 @@ kbd {
 .form-card:focus-visible,
 .hb:focus-visible,
 .build-row:focus-visible,
+.mb-row:focus-visible,
+.mb-island:focus-visible,
+.map-builds summary:focus-visible,
 .tap-nav:focus-visible,
 .menu-tile:focus-visible,
 .maker:focus-visible,
@@ -1130,54 +1135,179 @@ input[type='range'] {
   color: var(--ink);
   border-bottom-color: var(--teal);
 }
-.entry {
-  border-bottom: 1px solid var(--line);
-  padding: 10px 0 12px;
+/* The tab row scrolls sideways, which would clip a ring drawn outside the tab. */
+[role='tab']:focus-visible {
+  outline-offset: -3px;
 }
-.entry header {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 4px;
+/* ------------------------------------------------------------ journal
+   A page from a log book: ruled lines, a double margin rule with the dates
+   written in it, a gold ribbon, and what the player wrote in a hand. Every
+   line of text sits on the 28px ruling, so spacing comes in whole lines. */
+
+.journal-card {
+  --page: #fbf4e2;
+  --rule: rgba(44, 124, 119, 0.2);
+  --margin-rule: rgba(217, 113, 78, 0.55);
+  --pen: #27406a;
+  --lh: 28px;
+  --gutter: 84px;
+  --spine: linear-gradient(to right, rgba(110, 80, 30, 0.2), rgba(110, 80, 30, 0.06) 14px, rgba(110, 80, 30, 0) 30px);
+  background: var(--spine), var(--page);
 }
-.entry header span {
-  color: var(--ink-soft);
-  font-size: 13px;
+.journal-card .card-head {
+  background: var(--spine), var(--page);
 }
-.entry .q {
-  color: var(--teal);
-  font-weight: 700;
-  font-size: 14px;
-  margin-bottom: 2px;
+/* A ribbon bookmark hanging from the top of the page. */
+.journal-card .card-head::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 84px;
+  width: 16px;
+  height: 62px;
+  background: linear-gradient(to right, #d9962e, #f5c45e 45%, #d9962e);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+  pointer-events: none;
 }
-.entry .note {
-  font-style: italic;
+.journal-card .tabs {
+  border-bottom: 3px double rgba(30, 52, 55, 0.18);
+  margin-bottom: 10px;
 }
-.answers {
-  padding-left: 20px;
+.journal-card [role='tab'] {
+  font: 600 16px var(--display);
 }
-.log {
-  list-style: none;
-  padding: 0;
+.journal-card [role='tab'][aria-selected='true'] {
+  border-bottom-color: var(--gold);
+}
+.journal-card .lede,
+.journal-card .tab-body > .muted {
+  margin: 0 0 8px;
+}
+
+.jpage {
+  position: relative;
+  padding: var(--lh) 4px var(--lh) var(--gutter);
+  line-height: var(--lh);
+  background-image:
+    linear-gradient(
+      to right,
+      transparent calc(var(--gutter) - 14px),
+      var(--margin-rule) calc(var(--gutter) - 14px) calc(var(--gutter) - 13px),
+      transparent calc(var(--gutter) - 13px) calc(var(--gutter) - 10px),
+      var(--margin-rule) calc(var(--gutter) - 10px) calc(var(--gutter) - 9px),
+      transparent calc(var(--gutter) - 9px)
+    ),
+    linear-gradient(to bottom, transparent calc(var(--lh) - 1px), var(--rule) calc(var(--lh) - 1px));
+  background-size:
+    100% 100%,
+    100% var(--lh);
+  background-position:
+    0 0,
+    0 -6px;
+  background-repeat: no-repeat, repeat;
+}
+.jpage p {
   margin: 0;
 }
-.log li {
-  display: grid;
-  grid-template-columns: 56px 1fr auto;
-  gap: 10px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 15px;
+.jday {
+  position: relative;
 }
-.log b {
-  color: #9a6b12;
+.jday + .jday,
+.jentry + .jentry,
+.jtotal + .jday {
+  margin-top: var(--lh);
+}
+/* The date, written in the margin beside the first thing on that day. */
+.jdate {
+  position: absolute;
+  top: 0;
+  left: calc(-1 * var(--gutter));
+  width: calc(var(--gutter) - 20px);
+  text-align: right;
+  font-family: var(--hand);
+  line-height: var(--lh);
+}
+.jdate b {
+  display: block;
+  font-weight: 400;
+  font-size: 20px;
+  color: #9b4a2c;
+  white-space: nowrap;
+}
+.jdate span {
+  display: block;
+  font-size: 16px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.jhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+.jhead b {
+  font: 600 17px/var(--lh) var(--display);
+}
+.jmark {
+  width: 10px;
+  height: 10px;
+  margin: 0 2px;
+  flex: none;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  box-shadow: inset 0 0 0 1px rgba(40, 50, 50, 0.3);
+}
+.jmark.home {
+  border-radius: 50%;
+  transform: none;
+}
+.jmeta {
+  font: 13px/var(--lh) var(--ui);
+  color: var(--ink-soft);
+}
+.jq {
+  font: italic 700 14px/var(--lh) var(--ui);
+  color: var(--teal-dark);
+}
+.ja {
+  font: 21px/var(--lh) var(--hand);
+  color: var(--pen);
+}
+.jempty {
+  font: 20px/var(--lh) var(--hand);
+  color: var(--ink-soft);
+}
+/* The Ora tab reads as a ledger: what for, and how much. */
+.jtotal,
+.jline {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font: 20px/var(--lh) var(--hand);
+  color: var(--pen);
+}
+.jtotal {
+  font-size: 22px;
+}
+.jtotal b,
+.jline b {
+  font-weight: 400;
+  color: #8a5d0c;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.log time {
-  color: var(--ink-soft);
-  font-size: 13px;
-  white-space: nowrap;
+.jtotal b {
+  text-decoration: underline double;
+  text-underline-offset: 5px;
+}
+.janswers {
+  margin: 0;
+  padding-left: 1.4em;
+}
+.janswers li::marker {
+  font: 700 14px var(--ui);
+  color: var(--teal-dark);
 }
 
 .pack {
@@ -1526,6 +1656,8 @@ input[type='range'] {
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .map-wrap canvas {
+  /* Clear of the card's sticky title when a list scrolls the map into view. */
+  scroll-margin-top: 76px;
   display: block;
   width: 100%;
   height: min(58vh, 520px);
@@ -1561,7 +1693,173 @@ input[type='range'] {
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-  margin-top: 6px;
+  margin-top: 10px;
+}
+/* What is built where: the tapped island's builds, and the "All builds" list. */
+.mb-list {
+  list-style: none;
+  margin: 6px 0 4px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.mb-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: center;
+  text-align: left;
+  font: 15px/1.3 var(--ui);
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 10px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.mb-row:hover {
+  background: #f4f8f6;
+}
+.mb-row[aria-pressed='true'] {
+  border-color: var(--teal);
+  background: #e9f4f2;
+  box-shadow: 0 0 0 2px var(--teal);
+}
+.mb-row.dim {
+  opacity: 0.45;
+}
+.mb-row.sleeping .mb-label {
+  color: var(--ink-soft);
+}
+.mb-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(40, 50, 50, 0.35);
+}
+.mb-label {
+  font-weight: 700;
+}
+.mb-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+}
+.mb-form {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.mb-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #f3eee3;
+  border-radius: 99px;
+  padding: 1px 8px 1px 6px;
+}
+.mb-tag i {
+  width: 7px;
+  height: 10px;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.mb-status {
+  font-size: 12px;
+  font-weight: 800;
+  border-radius: 99px;
+  padding: 1px 8px;
+}
+.mb-status.asleep {
+  background: #efe9dc;
+  color: #7c6a46;
+}
+.mb-status.ms {
+  background: #fff1cf;
+  color: #7f5c10;
+}
+.mb-status.gift {
+  background: #fde3d6;
+  color: #94442a;
+}
+.map-builds {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.map-builds summary {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+.map-builds summary::-webkit-details-marker {
+  display: none;
+}
+.map-builds summary::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin: 0 4px 0 2px;
+  border-right: 2.5px solid var(--teal);
+  border-bottom: 2.5px solid var(--teal);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+.map-builds[open] summary::before {
+  transform: rotate(45deg);
+}
+.map-builds summary .muted.small {
+  margin: 0;
+}
+.mb-sum-title {
+  font: 600 18px var(--display);
+}
+.mb-group {
+  margin: 4px 0 12px;
+}
+.mb-island {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 4px 2px;
+  min-height: 36px;
+  font: 15px var(--ui);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.mb-island b {
+  font: 600 17px var(--display);
+}
+.mb-island[aria-pressed='true'] b {
+  text-decoration: underline 2px var(--teal);
+  text-underline-offset: 4px;
+}
+.mb-island .muted.small {
+  margin: 0;
+}
+.mb-gem {
+  width: 10px;
+  height: 10px;
+  margin: 0 2px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  box-shadow: inset 0 0 0 1px rgba(40, 50, 50, 0.3);
+}
+.mb-none {
+  margin: 0 0 4px 22px !important;
 }
 .pick-list {
   display: flex;
@@ -1671,6 +1969,28 @@ input[type='range'] {
   }
   .map-wrap canvas {
     height: 52vh;
+  }
+  .mb-row {
+    grid-template-columns: 12px minmax(0, 1fr);
+  }
+  .mb-meta {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+  .mb-meta:empty {
+    display: none;
+  }
+  .journal-card {
+    --gutter: 64px;
+  }
+  .journal-card .card-head::after {
+    right: 72px;
+  }
+  .jdate b {
+    font-size: 17px;
+  }
+  .jdate span {
+    font-size: 14px;
   }
 }
 
