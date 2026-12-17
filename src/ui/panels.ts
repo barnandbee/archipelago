@@ -59,6 +59,7 @@ import { exportWorld, parseWorld } from '../core/save';
 import { oraSplit } from '../core/split';
 import type { ExerciseStep, FormId, Island, QualityId, StepType, WorldState } from '../core/types';
 import type { GameContext } from './context';
+import { accessPrefs, openAccessibility } from './access';
 import { $, $$, closeModal, copyText, esc, formatDate, formatOra, openModal, setModalTitle, toast } from './dom';
 import { mountTagPicker, openLabels, tagChips } from './labels';
 import { openMap } from './map';
@@ -127,7 +128,7 @@ export function oraBarSegments(state: WorldState): string {
   return oraSplit(state)
     .map(
       (p) =>
-        `<span class="${p.kind === 'quality' ? '' : p.kind}" style="width:${((p.value / total) * 100).toFixed(2)}%;${p.kind === 'quality' ? `background:${p.color}` : ''}" title="${esc(p.name)}: ${formatOra(p.value)}"></span>`,
+        `<span class="${p.kind === 'quality' ? '' : p.kind}"${p.id ? ` data-q="${p.id}"` : ''} style="width:${((p.value / total) * 100).toFixed(2)}%;${p.kind === 'quality' ? `background:${p.color}` : ''}" title="${esc(p.name)}: ${formatOra(p.value)}"></span>`,
     )
     .join('');
 }
@@ -1093,7 +1094,7 @@ export function openMenu(ctx: GameContext, startIn: 'main' | 'settings' = 'main'
   const showMain = () => {
     setModalTitle('Menu');
     const items: MenuItem[] = [
-      { id: 'ora', name: 'Ora', hint: 'Split your time and energy', key: 'Tab' },
+      { id: 'ora', name: 'Ora', hint: 'Split your time and energy', key: accessPrefs().tabMoves ? 'O' : 'Tab' },
       { id: 'matters', name: 'Equilibrium', hint: equilibriumShort(state) || 'What matters, beside your Ora' },
       { id: 'map', name: 'Map', hint: 'The whole archipelago', key: 'M' },
       { id: 'journal', name: 'Journal', hint: 'Reflections, Ora and driftwood', key: 'J' },
@@ -1129,6 +1130,13 @@ export function openMenu(ctx: GameContext, startIn: 'main' | 'settings' = 'main'
         </div>
       </section>
       <section class="menu-group">
+        <h3>Accessibility</h3>
+        <p class="muted small">Larger text, stronger contrast, calm motion, a Go to list instead of steering, and more. Kept on this device.</p>
+        <div class="menu-list">
+          <button class="btn" data-m="access">Accessibility settings</button>
+        </div>
+      </section>
+      <section class="menu-group">
         <h3>Leaving</h3>
         <div class="menu-list">
           <button class="btn" data-m="title">Back to the title screen</button>
@@ -1155,6 +1163,7 @@ export function openMenu(ctx: GameContext, startIn: 'main' | 'settings' = 'main'
     else if (m === 'exercises') openExercises(ctx);
     else if (m === 'help') openHelp();
     else if (m === 'save') openSaveCopy(ctx);
+    else if (m === 'access') openAccessibility(() => openMenu(ctx, 'settings'));
     else if (m === 'load') openLoad((next) => ctx.replaceWorld(next));
     else if (m === 'title') {
       closeModal();
@@ -1171,7 +1180,8 @@ export function openHelp(): void {
       <div class="help">
         <section><h3>Moving</h3>
           <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys to walk, <kbd>Shift</kbd> to run, <kbd>Space</kbd> to jump. Drag with the mouse to look around, scroll to zoom. On a touch screen, drag on the left to walk and on the right to look.</p>
-          <p><kbd>E</kbd> to use whatever you are next to. <kbd>Tab</kbd> opens your Ora, <kbd>M</kbd> the map, <kbd>J</kbd> your journal, <kbd>Esc</kbd> this menu.</p>
+          <p><kbd>E</kbd> to use whatever you are next to. <kbd>Tab</kbd> or <kbd>O</kbd> opens your Ora, <kbd>M</kbd> the map, <kbd>J</kbd> your journal, <kbd>Esc</kbd> this menu.</p>
+          <p>Rather not steer? Turn on the Go to list in Menu → Settings → Accessibility. It takes you to any island, and to anything on it, from a list. The same place has larger text, stronger contrast and calm motion.</p>
           <p>Hop across the stepping stones, or take the rowboat from the jetty at Home: pick an island and it rows you there. Every island’s jetty rows you back. If you slip off a stone, you’re put back on the last one.</p></section>
         <section><h3>Ora</h3>
           <p>Ora is your time and energy. You start with ${STARTING_ORA}. Every island draws on it, so giving more to one means taking from another. It moves in half steps. Ora that isn’t given anywhere rests in the well at Home, and the flag at Home flies the same split as the bar at the top.</p>

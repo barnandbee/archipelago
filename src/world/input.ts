@@ -9,10 +9,14 @@ export interface MoveInput {
   sprint: boolean;
 }
 
-type Action = 'interact' | 'ora' | 'journal' | 'menu' | 'map';
+type Action = 'interact' | 'ora' | 'journal' | 'menu' | 'map' | 'goto' | 'autoplace';
 
 export class Input {
   enabled = true;
+  /** A setting: Tab moves between buttons instead of opening the Ora panel. */
+  tabMoves = false;
+  /** A setting: G opens the Go to list and F finds a spot for a build. */
+  easy = false;
   orbitDX = 0;
   orbitDY = 0;
   zoom = 0;
@@ -51,6 +55,12 @@ export class Input {
     return t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
   }
 
+  /** A button or other control has keyboard focus, so Enter and Space belong to it. */
+  private onControl(e: Event): boolean {
+    const t = e.target as HTMLElement | null;
+    return !!t?.closest?.('button, a[href], summary, input, [role="button"], [role="switch"], [tabindex]:not([tabindex="-1"])');
+  }
+
   private onKey(e: KeyboardEvent, down: boolean): void {
     if (this.typing(e)) return;
     if (down && e.code === 'Escape') {
@@ -63,14 +73,20 @@ export class Input {
     }
     if (down) {
       if (e.code === 'Tab') {
+        // With the setting on, Tab does what it does on any page.
+        if (this.tabMoves) return;
         e.preventDefault();
         if (!e.repeat) this.fire('ora');
         return;
       }
+      if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') && this.onControl(e)) return;
       if (e.repeat) return;
       if (e.code === 'KeyE' || e.code === 'Enter') this.fire('interact');
+      if (e.code === 'KeyO') this.fire('ora');
       if (e.code === 'KeyJ') this.fire('journal');
       if (e.code === 'KeyM') this.fire('map');
+      if (this.easy && e.code === 'KeyG') this.fire('goto');
+      if (this.easy && e.code === 'KeyF') this.fire('autoplace');
       if (e.code === 'Space') {
         e.preventDefault();
         this.jumpQueued = true;

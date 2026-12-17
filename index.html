@@ -12,28 +12,25 @@
     <link rel="icon" href="./src/icons/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="icon" href="./src/icons/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./src/icons/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&family=Patrick+Hand&display=swap"
-      rel="stylesheet"
-    />
   </head>
   <body>
+    <main>
     <div id="scene"></div>
 
     <div id="hud" hidden>
       <div class="hud-top">
         <div class="who"><b></b><span class="where"></span></div>
         <div class="ora-wrap">
-          <button class="ora-toggle" data-act="details" aria-expanded="false" aria-controls="ora-details" aria-label="Ora split by quality. Show the details">
-            <span class="segs"></span>
+          <button class="ora-toggle" data-act="details" aria-expanded="false" aria-controls="ora-details">
+            <span class="segs" aria-hidden="true"></span>
             <span class="ora-text"></span>
+            <span class="sr">Split by quality</span>
           </button>
           <div class="ora-details" id="ora-details" hidden></div>
         </div>
         <div class="hud-buttons">
-          <button class="hb" data-act="ora">Ora <kbd>Tab</kbd></button>
+          <button class="hb" data-act="goto" data-easy>Go to <kbd>G</kbd></button>
+          <button class="hb" data-act="ora">Ora <kbd class="k-tab">Tab</kbd><kbd class="k-o">O</kbd></button>
           <button class="hb" data-act="map">Map <kbd>M</kbd></button>
           <button class="hb" data-act="journal">Journal <kbd>J</kbd></button>
           <button class="hb" data-act="menu">Menu <kbd>Esc</kbd></button>
@@ -41,7 +38,7 @@
       </div>
       <div class="exercise" hidden></div>
       <div class="prompt" hidden></div>
-      <div class="keys"><kbd>WASD</kbd> walk <kbd>Space</kbd> jump <kbd>Shift</kbd> run <span>Drag to look</span></div>
+      <div class="keys"><kbd>WASD</kbd> walk <kbd>Space</kbd> jump <kbd>Shift</kbd> run <span>Drag to look</span><span data-easy><kbd>G</kbd> go to</span></div>
     </div>
 
     <div id="touch" hidden>
@@ -63,6 +60,7 @@
           <div class="title-row">
             <button class="btn ghost" data-t="load">Load a saved world</button>
             <button class="btn ghost" data-t="help">How to play</button>
+            <button class="btn ghost" data-t="access">Accessibility</button>
           </div>
         </div>
         <p class="storage-note"></p>
@@ -70,8 +68,11 @@
       </div>
     </div>
 
+    </main>
+
     <div id="modal-layer"></div>
-    <div id="toasts" aria-live="polite"></div>
+    <div id="toasts" role="status" aria-live="polite"></div>
+    <div id="sr-live" class="sr" role="status" aria-live="polite"></div>
     <div id="loading">Raising the islands…</div>
     <noscript><p class="noscript">Archipelago needs JavaScript and WebGL to run.</p></noscript>
     <script type="module" src="/src/main.ts"></script>

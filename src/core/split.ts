@@ -1,9 +1,11 @@
 import { FREE_COLOR, QUALITIES, qualityName } from './qualities';
 import { freeOra, islandCount, qualityValues, upkeepOra } from './rules';
-import type { WorldState } from './types';
+import type { QualityId, WorldState } from './types';
 
 export interface OraPart {
   kind: 'quality' | 'upkeep' | 'free';
+  /** For qualities: which one, so it can carry its own pattern as well as its colour. */
+  id?: QualityId;
   name: string;
   color: string;
   value: number;
@@ -19,6 +21,7 @@ export function oraSplit(state: WorldState): OraPart[] {
   const values = qualityValues(state);
   const parts: OraPart[] = QUALITIES.filter((q) => values[q.id] > 0.001).map((q) => ({
     kind: 'quality',
+    id: q.id,
     name: qualityName(q.id, state),
     color: q.color,
     value: values[q.id],

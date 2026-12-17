@@ -63,6 +63,8 @@ This document records the decisions from the first interview and from feedback s
 | The wordmark | On the title screen, the dot on the i in “Archipelago” is a small gold beacon crystal, the same diamond as the top of each beacon (an octahedron stretched to 2:3), shaded in four facets. It floats gently unless the player has asked for reduced motion. Screen readers hear “Archipelago”. |
 | Seeing what is built where | Tapping an island on the map lists its builds underneath: each with the colour of its dot on the map, its form, its labels, and whether it is asleep, a milestone or a gift. Below the map, **All builds** opens to list every island and what is on it. Tapping a build in either list rings it on the map with its name. |
 | The journal could feel more like a journal | It is now a page from a log book: ruled lines, a double margin rule with each day's date written in it, and a gold ribbon. The questions are printed and what the player wrote is in handwriting. The Ora tab reads as a ledger. The order is the same, newest first. |
+| Accessibility, without changing the game for everyone | Anything that changes how the game looks or plays is a setting, off until the player turns it on (Menu → Settings → Accessibility, or Accessibility on the title screen). Calm motion is the one exception: it starts on when the device already asks for less motion. Fixes nobody else notices are always on: focus stays inside an open panel and goes back where it was, a screen reader hears where the player is and what they could use, and the map moves with the arrow keys. |
+| Fonts without a font service | The three fonts are bundled with the game, so playing it contacts nothing but the site it is on. |
 | The happenstance hermit crab | Now and then, no more than once a day, a hermit crab turns up on one of the player's islands. It waits until the player finds it, then gives them one thing: a question to reflect on, a free build, a little Ora or a new extra to wear (tricorne, sunglasses or medallion). It stands for planned happenstance. |
 
 ## How it works now
@@ -225,7 +227,7 @@ Growth is full up to a total of **12 Ora**, half between 12 and 15, and a fifth 
 
 - J, the Journal button, the menu or Home's beacon opens it. It has four tabs: **Reflections**, **Ora**, **Driftwood** and **Exercises**, each newest first.
 - It looks like a page from a log book: ruled lines, a double margin rule in the margin colour of an exercise book, a darker edge on the left like a spine, and a gold ribbon hanging from the top. Each day's date (and weekday) is written in the margin beside the first entry that day. Everything sits on the ruling, so gaps come in whole lines.
-- Questions are printed (italic, teal); what the player wrote is in a handwriting font (Patrick Hand, from Google Fonts; without it the journal uses Nunito).
+- Questions are printed (italic, teal); what the player wrote is in a handwriting font (Patrick Hand). With **Plain text in the journal** on (Accessibility), it is in Nunito instead.
 - **Reflections** show the island with its marker from the map (a diamond in its first quality's colour, a gold circle for Home), the question and the answer. A reflection written for an exercise says which.
 - **Ora** is a ledger: Ora now, double underlined, then each gain with what it was for.
 - **Driftwood** lists released builds and islands that have left together, by when they left, with the note the player wrote.
@@ -236,11 +238,36 @@ Growth is full up to a total of **12 Ora**, half between 12 and 15, and a fifth 
 - Esc or the Menu button opens it. The main view is eight tiles, each with a line saying what it is and its key where it has one: **Ora** (Tab), **Equilibrium** (with where the player stands), **Map** (M), **Journal** (J), **Labels**, **Tapestry**, **Exercises**, **How to play**.
 - Underneath: **Settings ›** and Back to the archipelago.
 - At the foot: the Future, Referenced logo, linking to www.futurereferenced.com, and the line saying Archipelago is made by barnaby@futurereferenced.com.
-- **Settings** has a way back to the menu and two groups: **Saving** (a note on whether the browser is saving, Save a copy, Load a saved world) and **Leaving** (Back to the title screen, Delete this world).
+- **Settings** has a way back to the menu and three groups: **Saving** (a note on whether the browser is saving, Save a copy, Load a saved world), **Accessibility** (a button to the Accessibility settings) and **Leaving** (Back to the title screen, Delete this world).
+
+### Accessibility
+
+The settings belong to the device, not the world: they are kept in this browser under their own key and never go into a saved world or a copy of one. Only settings the player has changed are stored, so anything left alone keeps following its default. They are reached from Menu → Settings → Accessibility and from **Accessibility** on the title screen, and take effect straight away.
+
+| Setting | What it does |
+| --- | --- |
+| Text size: Standard, Larger, Largest | Every piece of text, and the buttons and panels that hold it, at 100%, 115% or 130%. Panels get wider to match, up to the screen's width. The map's names grow too. On a phone the top buttons wrap onto a second row rather than squeeze the name. |
+| Plain text in the journal | What the player wrote, in Nunito instead of handwriting, sized to stay on the ruled lines. |
+| Stronger contrast | Darker secondary text, firmer edges on buttons, chips and text boxes (at least 3:1), a dark focus outline, the hints over the 3D world on a dark backing, and a pattern for each quality on the Ora bar and its key (stripes one way or the other, dots, lines across or down, or a check). |
+| Pinch to zoom (phones and tablets only) | Lets two fingers zoom the page. It is off to start with because it gets in the way of the touch controls. |
+| Calm motion | Stills the water, clouds, flags, turning crystals, idle build animations, the rowboat's bob and the camera behind the title screen, and turns off animations in the panels. Walking, rowing and islands rising still move. Starts on if the device asks for less motion, and follows it until the player chooses. |
+| Go to list | A **Go to** button (and G) opens every island, Home first, with everything on it: the beacon or well, each build with its form, and at Home the wardrobe, flag, tapestry table and any message in a bottle; the hermit crab where it waits. Choosing an island stands the player by its beacon; choosing a thing stands them beside it, facing it, and opens it. While placing a build, **Find a spot for me** (F) puts it in the first clear spot, nearest the beacon on the side the jetty faces, and stands the player beside it. The map gets buttons to move it. |
+| Tab moves between buttons | While playing, Tab steps through the buttons on screen instead of opening Ora. Ora opens with O (which always works). Enter and Space press the focused button instead of using or jumping. |
+| Keep messages on screen longer | Messages stay about ten seconds instead of four. **Recent messages** (under the same heading) lists the last twenty from this visit. |
+
+Always on, because nobody else notices them:
+
+- An open panel keeps Tab inside it, going round from the last control to the first, and everything behind it can't be reached. Closing it puts focus back where it was. Esc closes it, as before.
+- A screen reader hears where the player is (which island, the jetty and whose it is, the stepping stones, at sea, rowing to where) and what they could use ("Tend Chemistry. Press E."), each once it has settled, so hopping across stones isn't read stone by stone. The 3D view is labelled with the same words.
+- The map takes focus: the arrow keys move it and + and − zoom.
+- The page has a main landmark, and the Ora bar's button is named by what it shows.
+
+The **accessibility statement** (from the settings) says what works, what doesn't yet (the scenery is not described; pinch zoom is off on phones to start with; the standard look's focus outline and button edges are paler than WCAG's 3:1; no testing yet with screen readers on real devices) and how to report a problem.
 
 ### Saving and privacy
 
 - The world saves automatically in the browser (`localStorage`). Nothing leaves the device.
+- The fonts (Fredoka, Nunito and Patrick Hand, Latin and Latin Extended, all under the SIL Open Font License) are bundled from the `@fontsource` packages, so the game fetches nothing from a font service. GitHub Pages, which hosts it, logs visitors' IP addresses for security; the game itself sends nothing anywhere.
 - Menu → Settings → Save a copy gives the whole world as text (Copy or Download). Load a saved world (in the same place) restores it on any device.
 - If the browser blocks storage, the game says so and asks the player to save a copy.
 - The facilitator sign-in is remembered in the same browser until they sign out.
@@ -249,7 +276,7 @@ Growth is full up to a total of **12 Ora**, half between 12 and 15, and a fifth 
 
 ### Controls
 
-WASD or arrows to walk, Shift to run, Space to jump, mouse drag to look, scroll to zoom, E to use, Tab for Ora, M for the map, J for the journal, Esc for the menu. On touch screens: drag on the left to walk, drag on the right to look, plus Use and Jump buttons.
+WASD or arrows to walk, Shift to run, Space to jump, mouse drag to look, scroll to zoom, E to use, Tab or O for Ora, M for the map, J for the journal, Esc for the menu. With the Go to list on: G for Go to, F to find a spot when placing a build. On touch screens: drag on the left to walk, drag on the right to look, plus Use and Jump buttons.
 
 ## Open questions for the next interview
 
@@ -272,9 +299,9 @@ WASD or arrows to walk, Shift to run, Space to jump, mouse drag to look, scroll 
 
 ## Code map
 
-- `src/core/`: rules with no rendering. `rules.ts` (Ora, upkeep, islands, builds, growth), `split.ts` (the Ora split shown by the bar and the flag), `tags.ts` (labels), `appearance.ts` (character options), `look.ts` (seeded island looks), `route.ts` (rowboat routes), `packs.ts` (exercise codes, progress, samples and exercise islands), `tapestry.ts` (stitches and when they happen), `matters.ts` (how much each island matters beside its Ora, and equilibrium), `crab.ts` (when the hermit crab comes, where it waits and what it brings), `terrain.ts` and `layout.ts` (island shapes, slots, stepping stones, jetties), `save.ts` (load, save, import with repair), `forms.ts`, `qualities.ts`, `prompts.ts`.
+- `src/core/`: rules with no rendering. `rules.ts` (Ora, upkeep, islands, builds, growth), `split.ts` (the Ora split shown by the bar and the flag), `tags.ts` (labels), `appearance.ts` (character options), `look.ts` (seeded island looks), `route.ts` (rowboat routes), `packs.ts` (exercise codes, progress, samples and exercise islands), `tapestry.ts` (stitches and when they happen), `matters.ts` (how much each island matters beside its Ora, and equilibrium), `crab.ts` (when the hermit crab comes, where it waits and what it brings), `terrain.ts` and `layout.ts` (island shapes, slots, stepping stones, jetties), `spots.ts` (where a build may stand, and finding a clear spot), `prefs.ts` (the accessibility settings), `save.ts` (load, save, import with repair), `forms.ts`, `qualities.ts`, `prompts.ts`.
 - `src/world/`: the Three.js scene. `islandView.ts` draws one island and reacts to its Ora, `worldView.ts` owns everything and answers ground and collision queries, `builds.ts` makes each form, `avatar.ts` makes the character, `oraFlag.ts` is the flag at Home, `tapestryTable.ts` is the tapestry table, `crab.ts` makes the hermit crab, `rowboat.ts` makes the rowboat and runs a ride, `player.ts` is the character controller, `followCamera.ts`, `water.ts`, `scene.ts`, `input.ts`.
-- `src/ui/`: HUD, panels, the map, labels, wardrobe, the tapestry (`tapestry.ts`, which draws the linen and the cross-stitch motifs), Equilibrium (`matters.ts`), the hermit crab's card (`crab.ts`), the facilitator sign-in and area (`facilitator.ts`), title-screen flows and the exercise editor (`screens.ts`), in plain DOM.
+- `src/ui/`: HUD, panels, the map, labels, wardrobe, the tapestry (`tapestry.ts`, which draws the linen and the cross-stitch motifs), Equilibrium (`matters.ts`), the hermit crab's card (`crab.ts`), the facilitator sign-in and area (`facilitator.ts`), the accessibility settings and statement (`access.ts`), the Go to list (`goto.ts`), the bundled fonts (`fonts.css`), title-screen flows and the exercise editor (`screens.ts`), in plain DOM.
 - `src/icons/`: the favicon (an island with a beacon crystal) as SVG, a 32px PNG and the Apple touch icon, and the Future, Referenced logo for the menu. The single-file build inlines them.
 - `samples/`: the demo worlds. `scripts/make-archie.ts` and `scripts/make-pelly.ts` rebuild them through the rules, with helpers in `scripts/sample-world.ts`.
-- `tests/`: Vitest tests for the rules, labels, saves, exercise codes, exercise islands, suggested labels, equilibrium, the hermit crab, the demo worlds and the tapestry, layout, stepping stones, jetties and boat routes.
+- `tests/`: Vitest tests for the accessibility settings and finding a spot for a build, the rules, labels, saves, exercise codes, exercise islands, suggested labels, equilibrium, the hermit crab, the demo worlds and the tapestry, layout, stepping stones, jetties and boat routes.

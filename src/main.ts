@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './ui/fonts.css';
 import './ui/styles.css';
 import { createDemoWorld } from './core/demo';
 import { formDef } from './core/forms';
@@ -7,10 +8,13 @@ import { planRoute } from './core/route';
 import { applyReturnTide, createWorld, getIsland, homeIsland, placeBuild } from './core/rules';
 import { clearWorld, loadWorld, saveWorld, storageAvailable } from './core/save';
 import { awardStitch, updateStitches, type StitchDef } from './core/tapestry';
-import { islandHeight, jettyOf, jettyTip, mooringOf, onPlateau, wardrobeSpot } from './core/terrain';
+import { buildSpotOk, findBuildSpot } from './core/spots';
+import { islandHeight, jettyOf, jettyTip, mooringOf } from './core/terrain';
 import type { ExercisePack, WorldState } from './core/types';
 import type { GameContext, PlacementRequest } from './ui/context';
-import { $, closeModal, esc, isModalLocked, isModalOpen, onModalChange, openModal, toast } from './ui/dom';
+import { $, announce, closeModal, esc, isModalLocked, isModalOpen, onModalChange, openModal, toast } from './ui/dom';
+import { accessPrefs, applyPrefs, onPrefsChange, openAccessibility } from './ui/access';
+import { openGoTo, type GoToPlace } from './ui/goto';
 import { Hud } from './ui/hud';
 import {
   doCurrentStep,
@@ -26,7 +30,7 @@ import {
   setAside,
 } from './ui/panels';
 import { openMatters } from './ui/matters';
-import { openMap } from './ui/map';
+import { beaconColor, openMap } from './ui/map';
 import { isFacilitator, openFacilitator } from './ui/facilitator';
 import { openOnboarding } from './ui/screens';
 import { openTapestry } from './ui/tapestry';
@@ -44,6 +48,7 @@ import { WorldView, type Interactable } from './world/worldView';
 
 // ------------------------------------------------------------------ setup
 
+applyPrefs();
 const stage = createStage($('#scene'));
 const water = createWater();
 stage.scene.add(water.mesh);
@@ -53,6 +58,20 @@ const player = new Player();
 stage.scene.add(player.mesh);
 const follow = new FollowCamera(stage.camera);
 const input = new Input(stage.renderer.domElement, $('#touch'));
+const canvas = stage.renderer.domElement;
+canvas.setAttribute('role', 'img');
+canvas.setAttribute('aria-label', 'The archipelago');
+function syncPrefs(): void {
+  const p = accessPrefs();
+  input.tabMoves = p.tabMoves;
+  input.easy = p.easyControls;
+}
+syncPrefs();
+onPrefsChange(() => {
+  syncPrefs();
+  // The placing prompt changes with the Go to list setting.
+  hud.setPrompt('');
+});
 const storageOk = storageAvailable();
 
 let mode: 'title' | 'play' = 'title';
@@ -79,6 +98,8 @@ const hud = new Hud({
   map: () => mode === 'play' && !isModalOpen() && openMap(ctx),
   journal: () => mode === 'play' && !isModalOpen() && openJournal(ctx),
   menu: () => mode === 'play' && !isModalOpen() && openMenu(ctx),
+  goto: () => mode === 'play' && !isModalOpen() && openGoToList(),
+  autoplace: () => autoPlace(),
   doStep: () => doCurrentStep(ctx),
   setAside: () => setAside(ctx),
 });
@@ -355,6 +376,8 @@ $('#title').addEventListener('click', (e) => {
     });
   } else if (t === 'help') {
     openHelp();
+  } else if (t === 'access') {
+    openAccessibility();
   }
 });
 
@@ -378,7 +401,12 @@ function startPlacement(req: PlacementRequest): void {
   ghost.add(footprint);
   stage.scene.add(ghost);
   placement = { req, ghost, valid: false, x: 0, z: 0, rot: 0 };
-  toast(input.isTouch ? 'Walk to where it should go, then tap Use.' : 'Walk to where it should go, then press E. Esc cancels.');
+  const easy = accessPrefs().easyControls;
+  toast(
+    input.isTouch
+      ? `Walk to where it should go, then tap Use${easy ? ', or tap Find a spot for me' : ''}.`
+      : `Walk to where it should go, then press E${easy ? ', or press F to find a spot for you' : ''}. Esc cancels.`,
+  );
 }
 
 function cancelPlacement(announce = true): void {
@@ -399,16 +427,7 @@ function updatePlacement(): void {
   const wz = player.position.z + fz * dist;
   const lx = wx - island.x;
   const lz = wz - island.z;
-  const clearOfBeacon = Math.hypot(lx, lz) > (island.home ? 3.2 : 2.4) + radius * 0.6;
-  const clearOfBuilds = island.builds.every((b) => Math.hypot(b.x - lx, b.z - lz) > formDef(b.form).radius + radius + 0.35);
-  // Keep the jetty's landing and Home's wardrobe free.
-  const j = jettyOf(island);
-  const along = lx * Math.cos(j.angle) + lz * Math.sin(j.angle);
-  const across = -lx * Math.sin(j.angle) + lz * Math.cos(j.angle);
-  const clearOfJetty = along < j.start - radius - 0.8 || Math.abs(across) > j.width / 2 + radius + 0.5;
-  const w = island.home ? wardrobeSpot(island) : null;
-  const clearOfWardrobe = !w || Math.hypot(lx - w.x, lz - w.z) > radius + 1.4;
-  const valid = onPlateau(island, lx, lz, 0.9) && clearOfBeacon && clearOfBuilds && clearOfJetty && clearOfWardrobe;
+  const valid = buildSpotOk(island, lx, lz, radius);
   placement.valid = valid;
   placement.x = lx;
   placement.z = lz;
@@ -467,8 +486,8 @@ function updateRide(dt: number): void {
   if (!ride) return;
   const s = ride.step(dt);
   const yaw = headingToYaw(s.heading);
-  rideBoat.group.position.set(s.x, -0.12 + Math.sin(time * 1.6) * 0.04, s.z);
-  rideBoat.group.rotation.set(0, yaw, Math.sin(time * 1.1) * 0.04);
+  rideBoat.group.position.set(s.x, -0.12 + Math.sin(decor * 1.6) * 0.04, s.z);
+  rideBoat.group.rotation.set(0, yaw, Math.sin(decor * 1.1) * 0.04);
   rideBoat.animate(time, s.rowing);
   // The rower sits behind the oars, facing the stern.
   const seat = new THREE.Vector3(0, 0.13, -0.35).applyAxisAngle(UP, yaw).add(rideBoat.group.position);
@@ -522,7 +541,11 @@ input.on('interact', () => {
   if (mode !== 'play' || isModalOpen() || ride) return;
   if (placement) return tryPlace();
   const it = nearestInteractable();
-  if (!it) return;
+  if (it) useThing(it);
+});
+
+/** Open whatever this is: the same as walking up to it and pressing E. */
+function useThing(it: Interactable): void {
   if (it.kind === 'beacon') openIslandMenu(ctx, it.islandId);
   else if (it.kind === 'build') openBuildCard(ctx, it.islandId, it.buildId);
   else if (it.kind === 'jetty') {
@@ -533,7 +556,112 @@ input.on('interact', () => {
   else if (it.kind === 'flag') openOraPanel(ctx);
   else if (it.kind === 'tapestry') openTapestry(state);
   else openExercises(ctx);
-});
+}
+
+// ------------------------------------------------------------------ the Go to list (a setting)
+
+/** The island a thing stands on. Things at Home carry no island of their own. */
+function thingIsland(it: Interactable): string | null {
+  if ('islandId' in it) return it.islandId;
+  if (it.kind === 'crab') return state.crab?.islandId ?? null;
+  return homeIsland(state).id;
+}
+
+function thingKey(it: Interactable): string {
+  return it.kind === 'build' ? `build:${it.buildId}` : 'islandId' in it ? `${it.kind}:${it.islandId}` : it.kind;
+}
+
+const THING_NAMES: Partial<Record<Interactable['kind'], string>> = {
+  bottle: 'The message in a bottle',
+  wardrobe: 'The wardrobe',
+  flag: 'The flag',
+  tapestry: 'The tapestry table',
+  crab: 'The hermit crab',
+};
+
+function openGoToList(): void {
+  const things = worldView.interactables().filter((it) => it.kind !== 'jetty');
+  const hereId = player.islandId ?? homeIsland(state).id;
+  const places: GoToPlace[] = state.islands.map((island) => ({
+    islandId: island.id,
+    name: island.home ? 'Home' : island.name,
+    color: beaconColor(island),
+    here: island.id === hereId,
+    things: things
+      .filter((it) => thingIsland(it) === island.id)
+      .map((it) => {
+        if (it.kind === 'beacon') return { key: thingKey(it), name: island.home ? 'The well' : 'The beacon', note: island.home ? 'Your Ora, and new islands' : 'Ora, builds and reflections' };
+        if (it.kind === 'build') {
+          const b = island.builds.find((x) => x.id === it.buildId);
+          return { key: thingKey(it), name: `“${b?.label ?? ''}”`, note: b ? (b.milestone ? 'Milestone' : formDef(b.form).name) : undefined };
+        }
+        return { key: thingKey(it), name: THING_NAMES[it.kind] ?? it.label };
+      }),
+  }));
+  openGoTo(
+    places,
+    (islandId) => {
+      closeModal();
+      const beacon = worldView.interactables().find((it) => it.kind === 'beacon' && it.islandId === islandId);
+      if (beacon && standBy(beacon)) toast(`On ${islandId === homeIsland(state).id ? 'Home' : getIsland(state, islandId).name}, by the ${islandId === homeIsland(state).id ? 'well' : 'beacon'}`);
+    },
+    (key) => {
+      closeModal();
+      const it = worldView.interactables().find((x) => thingKey(x) === key);
+      if (!it) return;
+      if (placement) cancelPlacement(false);
+      if (standBy(it)) useThing(it);
+    },
+  );
+}
+
+/** Stand the player beside a thing, facing it, on firm ground and clear of anything solid. */
+function standBy(it: Interactable): boolean {
+  const islandId = thingIsland(it);
+  if (!islandId || mode !== 'play') return false;
+  const island = getIsland(state, islandId);
+  const toCentre = Math.hypot(island.x - it.x, island.z - it.z);
+  const startA = toCentre < 0.5 ? jettyOf(island).angle : Math.atan2(island.z - it.z, island.x - it.x);
+  for (const reach of [0.7, 0.9]) {
+    const dist = Math.max(1.2, it.range * reach);
+    for (let k = 0; k < 16; k++) {
+      const step = Math.ceil(k / 2) * (k % 2 ? 1 : -1);
+      const a = startA + (step * Math.PI) / 8;
+      const x = it.x + Math.cos(a) * dist;
+      const z = it.z + Math.sin(a) * dist;
+      const g = worldView.groundAt(x, z);
+      if (!g || (g.kind !== 'island' && g.kind !== 'jetty')) continue;
+      if (!worldView.colliders().every((c) => Math.hypot(c.x - x, c.z - z) > c.r + 0.35)) continue;
+      endRide(false);
+      player.seated = false;
+      player.facing = Math.atan2(it.x - x, it.z - z);
+      player.teleport(x, z, worldView);
+      player.islandId = island.id;
+      follow.yaw = player.facing + Math.PI;
+      return true;
+    }
+  }
+  toast('Couldn’t find a clear place to stand there.', 'warn');
+  return false;
+}
+
+/** With the Go to list on: put the build being placed in the first clear spot, and stand beside it. */
+function autoPlace(): void {
+  if (!placement || mode !== 'play' || isModalOpen()) return;
+  const island = getIsland(state, placement.req.islandId);
+  const spot = findBuildSpot(island, formDef(placement.req.form).radius);
+  if (!spot) {
+    toast(`There is no clear spot left on ${island.name}.`, 'warn');
+    return;
+  }
+  Object.assign(placement, { valid: true, x: spot.x, z: spot.z, rot: spot.rot });
+  const before = new Set(island.builds.map((b) => b.id));
+  tryPlace();
+  const added = getIsland(state, island.id).builds.find((b) => !before.has(b.id));
+  const it = added && worldView.interactables().find((x) => x.kind === 'build' && x.buildId === added.id);
+  if (it) standBy(it);
+}
+
 input.on('map', () => mode === 'play' && !isModalOpen() && openMap(ctx));
 input.on('menu', () => {
   if (isModalOpen()) {
@@ -546,6 +674,8 @@ input.on('menu', () => {
 });
 input.on('ora', () => mode === 'play' && !isModalOpen() && openOraPanel(ctx));
 input.on('journal', () => mode === 'play' && !isModalOpen() && openJournal(ctx));
+input.on('goto', () => mode === 'play' && !isModalOpen() && accessPrefs().easyControls && openGoToList());
+input.on('autoplace', () => accessPrefs().easyControls && autoPlace());
 
 onModalChange((open) => {
   input.enabled = !open && mode === 'play';
@@ -566,12 +696,45 @@ let splashT = 1;
 
 const timer = new THREE.Timer();
 let time = 0;
+/** Time for decoration only (water, clouds, flags, crystals). It stands still with calm motion on. */
+let decor = 0;
 const touchLabel = input.isTouch ? '<b>Use</b> \u00b7' : '<kbd>E</kbd>';
+const useWords = input.isTouch ? 'Tap Use' : 'Press E';
+
+// What a screen reader hears as you move: where you are, and what you could use.
+// Each waits until it has settled, so hopping across stones isn't read out stone by stone.
+const heard = { place: '', near: '', placeNext: '', nearNext: '', placeAt: 0, nearAt: 0 };
+function listen(place: string, near: string): void {
+  // Real seconds, not game time, which runs slow when frames are slow.
+  const time = performance.now() / 1000;
+  if (place !== heard.placeNext) {
+    heard.placeNext = place;
+    heard.placeAt = time;
+  }
+  if (near !== heard.nearNext) {
+    heard.nearNext = near;
+    heard.nearAt = time;
+  }
+  const say: string[] = [];
+  if (heard.placeNext !== heard.place && time - heard.placeAt > 0.8) {
+    heard.place = heard.placeNext;
+    say.push(`${heard.place}.`);
+  }
+  if (heard.nearNext !== heard.near && time - heard.nearAt > 0.4) {
+    heard.near = heard.nearNext;
+    if (heard.near) say.push(heard.near);
+  }
+  if (!say.length) return;
+  if (!isModalOpen()) announce(say.join(' '));
+  canvas.setAttribute('aria-label', `The archipelago. ${heard.place}.${heard.near ? ` ${heard.near}` : ''}`);
+}
 
 function frame(timestamp?: number): void {
   timer.update(timestamp);
   const dt = Math.min(0.05, timer.getDelta());
   time += dt;
+  const calm = accessPrefs().calm;
+  if (!calm) decor += dt;
 
   if (mode === 'play' && ride) {
     input.read();
@@ -583,6 +746,7 @@ function frame(timestamp?: number): void {
     const to = ride ? state.islands.find((i) => i.id === ride!.toId) : null;
     hud.setPrompt(to ? `Rowing to ${esc(to.home ? 'Home' : to.name)}…` : '');
     hud.setPlace('In the rowboat');
+    listen(to ? `In the rowboat, rowing to ${to.home ? 'Home' : to.name}` : 'In the rowboat', '');
     document.body.classList.remove('can-use');
     stage.sun.position.copy(player.position).addScaledVector(SUN_DIR, 60);
     stage.sun.target.position.copy(player.position);
@@ -601,16 +765,23 @@ function frame(timestamp?: number): void {
     worldView.fadeOccluders(stage.camera.position, player.position);
 
     updatePlacement();
+    let near = '';
     if (placement) {
+      const easy = accessPrefs().easyControls;
+      const islandName = getIsland(state, placement.req.islandId).name;
+      const find = easy ? ` <button class="prompt-btn" data-act="autoplace">Find a spot for me${input.isTouch ? '' : ' <kbd>F</kbd>'}</button>` : '';
       hud.setPrompt(
-        placement.valid
+        (placement.valid
           ? `${touchLabel} Place “${esc(placement.req.label)}” here · <kbd>Esc</kbd> cancel`
-          : `Find a clear spot on ${esc(getIsland(state, placement.req.islandId).name)} · <kbd>Esc</kbd> cancel`,
+          : `Find a clear spot on ${esc(islandName)} · <kbd>Esc</kbd> cancel`) + find,
       );
+      near = placement.valid ? `A clear spot for “${placement.req.label}”. ${useWords} to place it here.` : `Not a clear spot for “${placement.req.label}”.`;
+      if (easy) near += input.isTouch ? ' Or tap Find a spot for me.' : ' Or press F to find a spot for you.';
     } else {
       const it = isModalOpen() ? null : nearestInteractable();
       hud.setPrompt(it ? `${touchLabel} ${esc(it.label)}` : '');
       document.body.classList.toggle('can-use', !!it);
+      near = it ? `${it.label}. ${useWords}.` : '';
     }
     if (placement) document.body.classList.add('can-use');
     const ground = worldView.groundAt(player.position.x, player.position.z);
@@ -622,20 +793,23 @@ function frame(timestamp?: number): void {
       ctx.commit();
       toast(`${gone.join(' and ')} sank back into the sea. What you wrote is in your journal.`);
     }
-    hud.setPlace(
+    const place =
       ground?.kind === 'jetty'
         ? 'On the jetty'
         : here
           ? `On ${here.home ? 'Home' : here.name}`
           : ground?.kind === 'stone'
             ? 'On the stepping stones'
-            : 'At sea',
-    );
+            : 'At sea';
+    hud.setPlace(place);
+    // Say which island a jetty belongs to; the screen shows it, a screen reader can't.
+    const jettyOfIsland = ground?.kind === 'jetty' && ground.islandId ? state.islands.find((i) => i.id === ground.islandId) : null;
+    listen(jettyOfIsland ? `On the jetty at ${jettyOfIsland.home ? 'Home' : jettyOfIsland.name}` : place, near);
 
     stage.sun.position.copy(player.position).addScaledVector(SUN_DIR, 60);
     stage.sun.target.position.copy(player.position);
   } else {
-    follow.idle(time);
+    follow.idle(decor);
     stage.sun.position.copy(SUN_DIR).multiplyScalar(60);
     stage.sun.target.position.set(0, 0, 0);
   }
@@ -646,9 +820,9 @@ function frame(timestamp?: number): void {
     (splash.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - splashT);
   }
 
-  worldView.update(dt, time, stage.camera.position);
-  water.update(time, stage.camera.position);
-  animateClouds(stage.scene, dt);
+  worldView.update(dt, decor, stage.camera.position);
+  water.update(decor, stage.camera.position);
+  animateClouds(stage.scene, calm ? 0 : dt);
   stage.renderer.render(stage.scene, stage.camera);
   requestAnimationFrame(frame);
 }

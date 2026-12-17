@@ -10,6 +10,7 @@ import { findTag, tagUses } from '../core/tags';
 import { jettyOf, plateauRadius, shoreRadius, stonesBetween, type Stone } from '../core/terrain';
 import type { Build, Island, WorldState } from '../core/types';
 import type { GameContext } from './context';
+import { accessPrefs, textScale } from './access';
 import { $, esc, formatOra, openModal } from './dom';
 
 export interface MapOptions {
@@ -26,7 +27,7 @@ const PLAIN_BUILD = '#fbf6ea';
 let allBuildsOpen = false;
 
 /** The colour an island's beacon shows on the map. */
-function beaconColor(island: Island): string {
+export function beaconColor(island: Island): string {
   return island.home ? '#ffc95c' : island.qualities[0] ? qualityDef(island.qualities[0]).color : '#ffd27a';
 }
 
@@ -87,11 +88,17 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
     html: `
       ${opts.pick ? '<p class="lede">Tap an island and the boat will row you to its jetty.</p>' : ''}
       <div class="map-wrap">
-        <canvas data-map aria-label="Map of the archipelago"></canvas>
+        <canvas data-map tabindex="0" aria-label="Map of the archipelago. Arrow keys move it, plus and minus zoom. The islands and builds are listed below."></canvas>
         <div class="map-zoom">
           <button class="icon-btn" data-zin aria-label="Zoom in">+</button>
           <button class="icon-btn" data-zout aria-label="Zoom out">−</button>
           <button class="icon-btn" data-fit aria-label="Show everything">⤢</button>
+        </div>
+        <div class="map-pan" data-easy>
+          <button class="icon-btn" data-pan="0,-1" aria-label="Move the map up">↑</button>
+          <button class="icon-btn" data-pan="-1,0" aria-label="Move the map left">←</button>
+          <button class="icon-btn" data-pan="1,0" aria-label="Move the map right">→</button>
+          <button class="icon-btn" data-pan="0,1" aria-label="Move the map down">↓</button>
         </div>
       </div>
       ${
@@ -266,24 +273,25 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
       g.stroke();
     }
 
-    // Names on top of everything.
+    // Names on top of everything, as large as the text size setting asks.
+    const ts = textScale();
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     for (const island of state.islands) {
       const p = toScreen(island.x, island.z - island.radius * 0.55);
       const name = island.home ? 'Home' : island.name.length > 20 ? island.name.slice(0, 19) + '…' : island.name;
-      g.font = '800 13px Nunito, "Trebuchet MS", sans-serif';
+      g.font = `800 ${13 * ts}px Nunito, "Trebuchet MS", sans-serif`;
       g.lineWidth = 4;
       g.strokeStyle = 'rgba(255,255,255,0.85)';
       g.strokeText(name, p.x, p.y);
       g.fillStyle = '#23403f';
       g.fillText(name, p.x, p.y);
       if (!island.home) {
-        g.font = '700 11px Nunito, "Trebuchet MS", sans-serif';
+        g.font = `700 ${11 * ts}px Nunito, "Trebuchet MS", sans-serif`;
         const sub = island.coach?.temporary ? 'for this exercise' : `${formatOra(island.ora)} Ora`;
-        g.strokeText(sub, p.x, p.y + 14);
+        g.strokeText(sub, p.x, p.y + 14 * ts);
         g.fillStyle = '#7a5a1e';
-        g.fillText(sub, p.x, p.y + 14);
+        g.fillText(sub, p.x, p.y + 14 * ts);
       }
     }
 
@@ -302,7 +310,7 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
       g.strokeStyle = '#1f5f5b';
       g.stroke();
       const name = focused.label.length > 28 ? focused.label.slice(0, 27) + '…' : focused.label;
-      g.font = '800 12px Nunito, "Trebuchet MS", sans-serif';
+      g.font = `800 ${12 * ts}px Nunito, "Trebuchet MS", sans-serif`;
       // Put the name on whichever side has more room.
       const right = p.x < width - 160;
       g.textAlign = right ? 'left' : 'right';
@@ -502,6 +510,20 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
     }
   };
   canvas.addEventListener('pointerup', end);
+  // A quarter of the view at a time, from the buttons (a setting) or the arrow keys.
+  const panBy = (dx: number, dz: number) => {
+    view.cx += (dx * width * 0.25) / view.scale;
+    view.cz += (dz * height * 0.25) / view.scale;
+    draw();
+  };
+  canvas.addEventListener('keydown', (e) => {
+    const dir: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    if (dir[e.key]) panBy(...dir[e.key]);
+    else if (e.key === '+' || e.key === '=') zoomAt(1.3);
+    else if (e.key === '-' || e.key === '_') zoomAt(1 / 1.3);
+    else return;
+    e.preventDefault();
+  });
   canvas.addEventListener('pointercancel', (e) => pointers.delete(e.pointerId));
   canvas.addEventListener(
     'wheel',
@@ -516,6 +538,8 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
     const el = e.target as HTMLElement;
     if (el.closest('[data-zin]')) zoomAt(1.3);
     else if (el.closest('[data-zout]')) zoomAt(1 / 1.3);
+    const pan = el.closest<HTMLElement>('[data-pan]')?.dataset.pan;
+    if (pan) panBy(...(pan.split(',').map(Number) as [number, number]));
     else if (el.closest('[data-fit]')) {
       fit();
       draw();
@@ -547,7 +571,7 @@ export function openMap(ctx: GameContext, opts: MapOptions = {}): void {
       const again = row ? `[data-build="${row.dataset.build}"]` : `[data-island-pick="${island.id}"]`;
       (fromAll ? all : info)?.querySelector<HTMLElement>(again)?.focus({ preventScroll: true });
       if (fromAll) {
-        const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const smooth = !accessPrefs().calm;
         canvas.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' });
       }
     }

@@ -20,13 +20,14 @@ Every push to `main` builds the game, runs the tests and publishes `dist/` to Gi
 
 The facilitator sign-in on the title screen (username `coach`, password `testing1`) is a placeholder that shows where the coach journey splits from the player's. The check runs in the browser and protects nothing.
 
-`dist/` can also be hosted on any other static host. `dist-single/index.html` is one self-contained file (it still loads the web fonts from Google Fonts, and falls back to system fonts without them).
+`dist/` can also be hosted on any other static host. `dist-single/index.html` is one self-contained file, fonts included.
 
 ## Play
 
 - **Walk** WASD or arrow keys, **run** Shift, **jump** Space, **look** drag with the mouse, **zoom** scroll.
 - **Use** E: tend an island at its beacon, read a build, take the rowboat from a jetty, change your look at the wardrobe on Home, look at your tapestry at the table on Home, open a message in a bottle.
-- **Ora** Tab, **map** M, **journal** J, **menu** Esc.
+- **Ora** Tab or O, **map** M, **journal** J, **menu** Esc.
+- **Accessibility** (Menu → Settings, or the title screen): larger text, plain journal text, stronger contrast, calm motion, a Go to list instead of steering, Tab between buttons, longer messages, and pinch to zoom on phones. Each is off until turned on, except calm motion, which follows the device.
 - On a touch screen, drag on the left to walk, drag on the right to look, and use the on-screen buttons.
 
 Worlds save in the browser. Use Menu → Settings → Save a copy to move one to another device.

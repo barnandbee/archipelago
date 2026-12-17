@@ -24,6 +24,8 @@ export interface HudHandlers {
   map(): void;
   journal(): void;
   menu(): void;
+  goto(): void;
+  autoplace(): void;
   doStep(): void;
   setAside(): void;
 }
@@ -40,6 +42,7 @@ export class Hud {
   private lastState: WorldState | null = null;
   private exerciseEl = $('#hud .exercise');
   private promptEl = $('#hud .prompt');
+  private buttonsEl = $('#hud .hud-buttons');
   private lastPrompt = '';
 
   constructor(handlers: HudHandlers) {
@@ -51,13 +54,28 @@ export class Hud {
     this.root.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
       if (!btn) return;
-      // Don't leave focus on a HUD button, or Space (jump) would press it again.
-      btn.blur();
+      // Don't leave focus on a HUD button, or Space (jump) would press it again;
+      // unless Tab moves between buttons, when focus is where the player put it.
+      if (!document.documentElement.classList.contains('tab-moves')) btn.blur();
       if (btn.dataset.act === 'details') return this.setDetails(!this.detailsOpen);
       const act = btn.dataset.act as keyof HudHandlers;
       handlers[act]?.();
     });
     this.applyDetails();
+    // When the buttons wrap onto a second row, keep the exercise card below them.
+    new ResizeObserver(() => this.placeExercise()).observe(this.buttonsEl);
+    window.addEventListener('resize', () => this.placeExercise());
+  }
+
+  private placeExercise(): void {
+    const el = this.exerciseEl;
+    if (el.hidden || window.innerWidth <= 760) {
+      el.style.top = '';
+      return;
+    }
+    const ts = Number(getComputedStyle(document.documentElement).getPropertyValue('--ts')) || 1;
+    const below = this.buttonsEl.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top + 8;
+    el.style.top = below > 76 * ts ? `${Math.round(below)}px` : '';
   }
 
   /** Open or close the drop-down under the Ora bar. */
@@ -74,7 +92,6 @@ export class Hud {
   private applyDetails(): void {
     this.detailsEl.hidden = !this.detailsOpen;
     this.toggleEl.setAttribute('aria-expanded', String(this.detailsOpen));
-    this.toggleEl.setAttribute('aria-label', `Ora split by quality. ${this.detailsOpen ? 'Hide' : 'Show'} the details`);
     this.root.classList.toggle('details-open', this.detailsOpen);
     if (this.detailsOpen && this.lastState) this.renderDetails(this.lastState);
   }
@@ -92,7 +109,7 @@ export class Hud {
         <span class="qb"><span style="width:${((value / total) * 100).toFixed(1)}%;${bar}"></span></span>
       </div>`;
     const qualities = QUALITIES.map((q) =>
-      row(qualityName(q.id, state), values[q.id], `<i style="background:${q.color}"></i>`, `background:${q.color}`),
+      row(qualityName(q.id, state), values[q.id], `<i data-q="${q.id}" style="background:${q.color}"></i>`, `background:${q.color}`),
     ).join('');
     const eq = equilibriumShort(state);
     this.detailsEl.innerHTML = `
@@ -137,6 +154,7 @@ export class Hud {
     } else {
       this.exerciseEl.hidden = true;
     }
+    this.placeExercise();
   }
 
   setPlace(name: string): void {
